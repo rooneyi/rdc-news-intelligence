@@ -683,7 +683,7 @@ export default function AdminPage() {
                       </div>
                       <div className="h-2 rounded bg-muted">
                         <div
-                          className={`h-2 rounded transition-all duration-500 ${orphan ? "bg-slate-500/50" : "bg-foreground"}`}
+                          className={`h-2 rounded transition-all duration-500 ${orphan ? "bg-muted-foreground/40" : "bg-foreground"}`}
                           style={{ width: `${width}%` }}
                         />
                       </div>
@@ -850,6 +850,6 @@ export default function AdminPage() {
           <p className="text-xs text-muted-foreground">Impossible de charger les métriques de monitoring.</p>
         )}
       </section>
-    </main>
+    </AppShell>
   );
 }

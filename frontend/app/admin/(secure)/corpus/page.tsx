@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -14,6 +13,9 @@ import {
   Tags,
 } from "lucide-react";
 import { useAdminBranding } from "@/app/admin/admin-branding-context";
+import { AppShell } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 type ArticleSample = {
   id: number;
@@ -118,47 +120,35 @@ export default function AdminCorpusPage() {
   const total = data?.stats.total_articles ?? 0;
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-6xl px-5 py-5 md:px-8">
-      <header className="border border-border bg-card text-card-foreground rdc-motion-in mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="border border-border bg-muted text-foreground rounded-lg p-2">
-            <BookOpen size={15} />
-          </div>
-          <div>
-            <p className="text-foreground text-[11px] font-semibold uppercase tracking-[0.28em]">
-              {appName}
-            </p>
-            <p className="text-[10px] text-muted-foreground">Corpus · {adminEmail}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
+    <AppShell
+      brand={appName}
+      subtitle={`Corpus · ${adminEmail}`}
+      links={[
+        { href: "/admin", label: "Tableau de bord" },
+        { href: "/", label: "Accueil" },
+      ]}
+      actions={
+        <>
+          <Button
             type="button"
+            size="sm"
             onClick={() => void load(true)}
             disabled={refreshing}
-            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
           >
-            <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+            <RefreshCw className={refreshing ? "animate-spin" : ""} />
             Actualiser
-          </button>
-          <Link href="/admin" className="border border-border bg-transparent hover:bg-muted rounded-xl px-3 py-1.5 text-xs">
-            Tableau de bord
-          </Link>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="border border-border bg-transparent hover:bg-muted inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
-          >
-            <LogOut size={13} /> Sortir
-          </button>
-        </div>
-      </header>
-
-      {error && (
-        <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void logout()}>
+            <LogOut /> Sortir
+          </Button>
+        </>
+      }
+    >
+      {error ? (
+        <div className="mb-4 border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
-      )}
+      ) : null}
 
       <section className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -195,7 +185,7 @@ export default function AdminCorpusPage() {
         {/* Langues */}
         <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
           <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Globe2 size={16} className="text-blue-400" /> Par langue
+            <Globe2 size={16} /> Par langue
           </h2>
           <p className="text-muted-foreground mb-4 text-xs">
             Déduit de <span className="font-mono text-muted-foreground">sourceLang</span> dans{" "}
@@ -217,9 +207,9 @@ export default function AdminCorpusPage() {
                     className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
                   >
                     <span className="flex items-center gap-2 text-sm text-foreground">
-                      <span className="rdc-pill rounded px-2 py-0.5 text-[10px] font-bold">
+                      <Badge variant="outline" className="rounded-sm px-1.5 text-[10px]">
                         {LANG_FLAG[lang.code] ?? lang.code}
-                      </span>
+                      </Badge>
                       {lang.label}
                     </span>
                     <span className="tabular-nums text-sm text-foreground">
@@ -227,7 +217,7 @@ export default function AdminCorpusPage() {
                       <span className="text-muted-foreground">({lang.percent}%)</span>
                     </span>
                   </button>
-                  <div className="mx-3 mb-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  <div className="mx-3 mb-2 h-1.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="bg-foreground h-full rounded-full transition-all duration-700"
                       style={{ width: `${Math.min(100, lang.percent)}%` }}
@@ -267,7 +257,7 @@ export default function AdminCorpusPage() {
         {/* Catégories */}
         <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
           <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Tags size={16} className="text-blue-400" /> Par catégorie
+            <Tags size={16} /> Par catégorie
           </h2>
           <p className="text-muted-foreground mb-4 text-xs">
             Champ PostgreSQL <span className="font-mono text-muted-foreground">categories[]</span> (URL /
@@ -348,7 +338,7 @@ export default function AdminCorpusPage() {
           </div>
         </div>
       </section>
-    </main>
+    </AppShell>
   );
 }
 
@@ -358,21 +348,21 @@ function ArticleList({ items }: { items: ArticleSample[] }) {
       {items.map((a) => (
         <li
           key={a.id}
-          className="rounded-lg border border-slate-600/25 bg-slate-950/50 px-2.5 py-2 text-xs"
+          className="border border-border bg-muted/30 px-2.5 py-2 text-xs"
         >
           <p className="line-clamp-2 text-foreground">{a.title}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
             <span>{a.source}</span>
             <span>#{a.id}</span>
-            {a.categories.length > 0 && (
-              <span className="text-blue-300/80">{a.categories.join(", ")}</span>
-            )}
+            {a.categories.length > 0 ? (
+              <span>{a.categories.join(", ")}</span>
+            ) : null}
             {a.link ? (
               <a
                 href={a.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-blue-400 hover:underline"
+                className="inline-flex items-center gap-0.5 text-foreground underline-offset-2 hover:underline"
               >
                 Lien <ExternalLink size={10} />
               </a>

@@ -109,7 +109,7 @@ export function SourcesPieChart({ breakdown, loading }: Props) {
 
   if (segments.length === 0) {
     return (
-      <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-slate-900/30 p-6 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
         <p>Aucune donnée à afficher</p>
         <p className="text-xs text-muted-foreground">Il faut au moins un article avec une source en base.</p>
       </div>
@@ -153,7 +153,7 @@ export function SourcesPieChart({ breakdown, loading }: Props) {
         {segments.map((seg, i) => (
           <li key={`${seg.label}-${i}`} className="flex items-center gap-2">
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-sm border border-slate-600/50"
+              className="h-2.5 w-2.5 shrink-0 rounded-sm border border-border"
               style={{ backgroundColor: seg.color }}
             />
             <span className="min-w-0 flex-1 truncate" title={seg.label}>

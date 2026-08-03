@@ -288,7 +288,7 @@ export default function ClientPage() {
 
   return (
     <AppShell
-      brand="RDC News"
+      brand={process.env.NEXT_PUBLIC_APP_NAME?.trim() || "RDC News Intelligence"}
       subtitle="Espace client"
       links={[{ href: "/", label: "Accueil" }]}
       maxWidthClass="max-w-7xl"
