@@ -11,13 +11,13 @@ class RetrievalService:
     def __init__(self):
         self.vector_store = VectorStoreService()
 
-    def search(self, query_embedding: list, limit: int = 5) -> list[ArticleOut]:
+    def search(self, query_embedding: list, limit: int = 3) -> list[ArticleOut]:
         """
         Rechercher les articles les plus similaires par vecteur dans ChromaDB
 
         Args:
             query_embedding: Liste de floats (vecteur embeddings)
-            limit: Nombre de résultats (défaut: 5)
+            limit: Nombre de résultats (défaut: 3)
 
         Returns:
             Liste d'ArticleOut

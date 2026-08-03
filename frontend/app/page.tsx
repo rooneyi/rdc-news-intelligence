@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Activity, ArrowRight, Database, Shield } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { getAppDisplayName } from "@/lib/app-config";
+import { cn } from "@/lib/utils";
 
 const appName = getAppDisplayName();
+const year = new Date().getFullYear();
 
 type PublicStats = {
   sources: number | null;
@@ -22,92 +28,103 @@ export default function HomePage() {
       .then((d) => setStats(d as PublicStats))
       .catch(() => setStats({ sources: null, articles: null, coverage: null }));
   }, []);
+
+  const articlesLabel =
+    stats?.articles != null ? stats.articles.toLocaleString("fr-FR") : "—";
+  const sourcesLabel = stats?.sources != null ? String(stats.sources) : "—";
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 py-6 md:px-8">
-      <header className="rdc-card rdc-motion-in mb-8 flex items-center justify-between rounded-2xl px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="rdc-icon-badge rounded-lg p-2">
-            <Shield size={15} />
-          </div>
-          <p className="rdc-brand-text text-[11px] font-semibold uppercase tracking-[0.28em]">
-            {appName}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/client" className="rdc-btn-ghost rounded-xl px-4 py-1.5 text-xs font-medium">
-            Espace client
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-6 py-8 md:px-8 md:py-10">
+      <header className="rdc-motion-in mb-16 flex items-center justify-between gap-4">
+        <p className="font-heading text-xl tracking-tight text-foreground md:text-2xl">
+          {appName}
+        </p>
+        <div className="flex items-center gap-2">
+          <Link href="/client" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>
+            Client
           </Link>
-          <Link href="/admin" className="rdc-btn-primary rounded-xl px-4 py-1.5 text-xs font-semibold">
-            Administration
+          <Link href="/admin" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>
+            Admin
           </Link>
+          <ThemeToggle />
         </div>
       </header>
 
-      <section className="grid flex-1 items-center gap-6 pb-10 lg:grid-cols-2">
-        <div className="rdc-motion-in rdc-motion-delay-1">
-          <span className="rdc-pill mb-5 inline-flex items-center rounded-full px-4 py-1 text-xs">
-            Fact-checking WhatsApp et Telegram
-          </span>
-          <h1 className="mb-5 text-4xl font-semibold leading-tight text-slate-100 md:text-5xl">
+      <section className="rdc-motion-in rdc-motion-delay-1 flex flex-1 flex-col justify-center gap-10 pb-16">
+        <div className="flex flex-col gap-5">
+          <Badge variant="outline" className="w-fit font-normal text-muted-foreground">
+            WhatsApp · Telegram · Web
+          </Badge>
+          <h1 className="max-w-2xl font-heading text-4xl leading-[1.1] tracking-tight text-foreground md:text-5xl">
             Vérifier une info avant qu&apos;elle ne devienne virale.
           </h1>
-          <p className="rdc-muted mb-8 max-w-xl text-sm leading-7">
-            Plateforme de vérification orientée RDC, alimentée par un corpus local de médias fiables.
-            Le bot répond en langage clair, avec verdict et sources.
+          <p className="max-w-lg text-base leading-7 text-muted-foreground md:text-[17px]">
+            Plateforme de fact-checking pour la RDC. Corpus local de médias fiables,
+            verdict clair, sources citées.
           </p>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/client"
-              className="rdc-btn-primary inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold"
-            >
-              Poser une question <ArrowRight size={15} />
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link href="/client" className={cn(buttonVariants({ size: "lg" }))}>
+              Poser une question
+              <ArrowUpRight data-icon="inline-end" />
             </Link>
-            <Link href="/admin" className="rdc-btn-ghost rounded-2xl px-5 py-3 text-sm font-semibold">
+            <Link
+              href="/admin"
+              className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+            >
               Administration
             </Link>
           </div>
         </div>
 
-        <div className="rdc-card rdc-motion-in rdc-motion-delay-2 rounded-3xl p-5 md:p-6">
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            {[
-              {
-                icon: <Database size={14} />,
-                label: "Sources",
-                value: stats?.sources != null ? String(stats.sources) : "—",
-              },
-              {
-                icon: <Activity size={14} />,
-                label: "Articles",
-                value: stats?.articles != null ? stats.articles.toLocaleString("fr-FR") : "—",
-              },
-              {
-                icon: <Shield size={14} />,
-                label: "Vectorisés",
-                value: stats?.coverage != null ? `${stats.coverage}%` : "—",
-              },
-            ].map((item) => (
-              <div key={item.label} className="rounded-xl border border-slate-500/20 bg-slate-800/40 p-3">
-                <div className="mb-2 flex items-center gap-2 text-slate-400">
-                  {item.icon}
-                  <span className="text-[11px] uppercase tracking-wider">{item.label}</span>
-                </div>
-                <p className={`text-lg font-semibold ${stats == null ? "animate-pulse text-slate-500" : "text-slate-100"}`}>
-                  {item.value}
-                </p>
-              </div>
-            ))}
+        <Separator />
+
+        <article className="rdc-motion-in rdc-motion-delay-2 group flex flex-col gap-3">
+          <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">{year}</p>
+          <Link
+            href="/client"
+            className="flex items-start justify-between gap-6 transition-opacity hover:opacity-70"
+          >
+            <div className="flex flex-col gap-2">
+              <h2 className="font-heading text-2xl tracking-tight text-foreground md:text-3xl">
+                Fact-checking RDC
+              </h2>
+              <p className="max-w-md text-sm leading-6 text-muted-foreground">
+                Vérification structurée sur un corpus local — Radio Okapi, ACP, 7sur7 et
+                d&apos;autres sources congolaises.
+              </p>
+            </div>
+            <span className="mt-1 inline-flex items-center gap-1 text-sm text-foreground">
+              Voir
+              <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </span>
+          </Link>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              Sources{" "}
+              <span className="text-foreground tabular-nums">
+                {stats == null ? "…" : sourcesLabel}
+              </span>
+            </span>
+            <span>
+              Articles{" "}
+              <span className="text-foreground tabular-nums">
+                {stats == null ? "…" : articlesLabel}
+              </span>
+            </span>
+            <span>
+              Vectorisés{" "}
+              <span className="text-foreground tabular-nums">
+                {stats?.coverage != null ? `${stats.coverage}%` : stats == null ? "…" : "—"}
+              </span>
+            </span>
           </div>
-          <div className="rounded-xl border border-slate-500/20 bg-slate-900/50 p-4 text-sm leading-6 text-slate-300">
-            <p className="mb-2 text-xs uppercase tracking-wider text-slate-400">Exemple de verdict</p>
-            <p className="mb-2">
-              <span className="font-semibold text-blue-300">IMPRÉCIS</span> — La déclaration ne
-              correspond pas aux articles récents disponibles.
-            </p>
-            <p className="rdc-muted text-xs">Sources: Radio Okapi, ACP, actualite.cd</p>
-          </div>
-        </div>
+        </article>
       </section>
+
+      <footer className="rdc-motion-in rdc-motion-delay-3 flex items-center justify-between border-t border-border pt-6 text-xs text-muted-foreground">
+        <span>{appName}</span>
+        <span>{year}</span>
+      </footer>
     </main>
   );
 }

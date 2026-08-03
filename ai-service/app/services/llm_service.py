@@ -88,17 +88,21 @@ class LLMService:
             f"[{i+1}] {a.title}: {a.content[:self.rag_article_chars]} (Lien: {a.link})" for i, a in enumerate(articles)
         ])
         
+        n_sources = len(articles)
         # Même structure verdict + explication que WhatsApp/Telegram pour éviter des réponses « web » plus vagues.
         format_instruction = f"""Réponds pour le canal « {channel} », ton clair et structuré, emojis discrets.
 Couvre les faits importants jusqu’au bout (verdict + pourquoi + nuances), sans digresser hors des articles.
+Règle sources : {n_sources} article(s) fourni(s). Un seul article pertinent SUFFIT pour répondre et citer la source — ne demande PAS de confirmation par d'autres médias, ne dis PAS « NON VÉRIFIABLE » uniquement parce qu'il n'y a qu'une source.
+Si une seule source : donne le verdict selon cet article et précise brièvement « source unique ».
 Format strict :
 🚨 VÉRIFICATION : (VRAI, FAUX, IMPRÉCIS, ou NON VÉRIFIABLE — une phrase nette)
 📝 EXPLICATION : (développement complet mais dense : qui, quoi, quand si présent dans les textes)
-🔗 SOURCES : (titres + liens des articles utilisés)"""
+🔗 SOURCES : (titres + liens des articles utilisés, max 3)"""
 
         return f"""[INST] Tu es un expert fact-checker journaliste en RDC. Réponds UNIQUEMENT en français.
 Réponds à la question ou vérifie l'information en utilisant UNIQUEMENT les articles fournis.
-Si l'information n'est pas dans les articles, dis que tu ne peux pas vérifier. Ne crée aucune fausse information.
+Priorise toujours les sources fournies, même s'il n'y en a qu'une.
+Si l'information n'est vraiment pas dans les articles, dis que tu ne peux pas vérifier. Ne crée aucune fausse information.
 
 {format_instruction}
 

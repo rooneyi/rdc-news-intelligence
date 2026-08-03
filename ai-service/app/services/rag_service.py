@@ -40,12 +40,14 @@ class RAGService:
         self.retrieval_service = RetrievalService()
         self.llm_service = LLMService()
         self.min_similarity_default = float(os.getenv("RAG_MIN_SIMILARITY", "0.36"))
-        self.min_similarity_messaging = float(os.getenv("RAG_MIN_SIMILARITY_MSG", "0.40"))
+        # Seuil aligné bas : 1 article pertinent suffit (pas besoin de multi-confirmation).
+        self.min_similarity_messaging = float(os.getenv("RAG_MIN_SIMILARITY_MSG", "0.36"))
         self.enable_rerank = os.getenv("RAG_ENABLE_RERANK", "true").lower() in (
             "1",
             "true",
             "yes",
         )
+        self.default_top_k = int(os.getenv("RAG_WEB_TOP_K", os.getenv("WHATSAPP_TOP_K", "3")))
 
     def _filter_relevant_articles(self, articles: list, channel: str) -> list:
         # Web : même seuil que messagerie pour des sources aussi pertinentes que WhatsApp/Telegram.
@@ -67,19 +69,52 @@ class RAGService:
         )
         return filtered
 
+    def _select_top_articles(self, articles: list, top_k: int) -> list:
+        """
+        Garde jusqu'à top_k articles en priorisant des médias distincts.
+        Un seul article pertinent est suffisant — on ne demande pas de confirmation croisée.
+        """
+        if not articles or top_k <= 0:
+            return []
+        selected: list = []
+        seen_sources: set[str] = set()
+        for a in articles:
+            sid = (getattr(a, "source_id", None) or "").strip().lower() or f"id:{a.id}"
+            if sid in seen_sources:
+                continue
+            seen_sources.add(sid)
+            selected.append(a)
+            if len(selected) >= top_k:
+                return selected
+        selected_ids = {a.id for a in selected}
+        for a in articles:
+            if a.id in selected_ids:
+                continue
+            selected.append(a)
+            if len(selected) >= top_k:
+                break
+        return selected
+
+    def _effective_top_k(self, top_k: int | None, channel: str) -> int:
+        requested = int(top_k) if top_k is not None else self.default_top_k
+        cap = self.default_top_k
+        if channel in {"telegram", "whatsapp", "web"}:
+            return max(1, min(requested, cap, 3))
+        return max(1, min(requested, cap))
+
     async def generate_viral_answer_stream(
         self,
         query: str,
         old_query: str,
         old_verdict: str,
         group_count: int,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> AsyncGenerator[dict, None]:
         """Génère une synthèse d'intelligence pour un sujet viral transverse."""
         try:
-            effective_top_k = min(top_k, 5)
+            effective_top_k = self._effective_top_k(top_k, channel)
             if query_embedding is None:
                 query_embedding = self.embedding_service.generate(query)
             articles = self.retrieval_service.search(query_embedding, limit=effective_top_k * 2)
@@ -88,7 +123,7 @@ class RAGService:
                 articles = await self.llm_service.rerank(query, articles)
 
             articles = self._filter_relevant_articles(articles, channel)
-            articles = articles[:effective_top_k]
+            articles = self._select_top_articles(articles, effective_top_k)
 
             sources = [{"id": a.id, "title": a.title, "url": a.link} for a in articles]
             if sources:
@@ -110,13 +145,13 @@ class RAGService:
         query: str,
         old_query: str,
         old_verdict: str,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> AsyncGenerator[dict, None]:
         """Génère une réponse améliorée en streaming quand une question similaire existe."""
         try:
-            effective_top_k = min(top_k, 3) if channel in {"telegram", "whatsapp"} else top_k
+            effective_top_k = self._effective_top_k(top_k, channel)
 
             if query_embedding is None:
                 query_embedding = self.embedding_service.generate(query)
@@ -126,7 +161,7 @@ class RAGService:
                 articles = await self.llm_service.rerank(query, articles)
             
             articles = self._filter_relevant_articles(articles, channel)
-            articles = articles[:effective_top_k]
+            articles = self._select_top_articles(articles, effective_top_k)
 
             sources = [{"id": a.id, "title": a.title, "url": a.link} for a in articles]
             if sources:
@@ -145,13 +180,13 @@ class RAGService:
         query: str,
         old_query: str,
         old_verdict: str,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> dict:
         """Génère une réponse améliorée complète pour une question similaire."""
         try:
-            effective_top_k = min(top_k, 3) if channel in {"telegram", "whatsapp"} else top_k
+            effective_top_k = self._effective_top_k(top_k, channel)
 
             if query_embedding is None:
                 query_embedding = self.embedding_service.generate(query)
@@ -161,7 +196,7 @@ class RAGService:
                 articles = await self.llm_service.rerank(query, articles)
 
             articles = self._filter_relevant_articles(articles, channel)
-            articles = articles[:effective_top_k]
+            articles = self._select_top_articles(articles, effective_top_k)
 
             sources = [{"id": a.id, "title": a.title, "url": a.link} for a in articles]
 
@@ -182,13 +217,13 @@ class RAGService:
         old_query: str,
         old_verdict: str,
         group_count: int,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> dict:
         """Génère une synthèse d'intelligence complète pour un sujet viral transverse."""
         try:
-            effective_top_k = min(top_k, 5)
+            effective_top_k = self._effective_top_k(top_k, channel)
             if query_embedding is None:
                 query_embedding = self.embedding_service.generate(query)
             articles = self.retrieval_service.search(query_embedding, limit=effective_top_k * 2)
@@ -197,7 +232,7 @@ class RAGService:
                 articles = await self.llm_service.rerank(query, articles)
             
             articles = self._filter_relevant_articles(articles, channel)
-            articles = articles[:effective_top_k]
+            articles = self._select_top_articles(articles, effective_top_k)
             
             sources = [{"id": a.id, "title": a.title, "url": a.link} for a in articles]
             
@@ -218,7 +253,7 @@ class RAGService:
     async def generate_answer_stream(
         self,
         query: str,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> AsyncGenerator[dict, None]:
@@ -227,14 +262,7 @@ class RAGService:
         `query_embedding` peut être passé pour éviter de le recalculer si déjà disponible.
         """
         try:
-            effective_top_k = top_k
-            if channel in {"telegram", "whatsapp"}:
-                effective_top_k = min(top_k, 3)
-            elif channel == "web":
-                effective_top_k = min(
-                    top_k,
-                    int(os.getenv("RAG_WEB_TOP_K", os.getenv("WHATSAPP_TOP_K", "3"))),
-                )
+            effective_top_k = self._effective_top_k(top_k, channel)
 
             # 1. Vérifier le cache avant tout calcul coûteux
             cached = await get_cached(query, channel)
@@ -259,10 +287,9 @@ class RAGService:
                 )
                 articles = await self.llm_service.rerank(query, articles)
             
-            # 3. Filtrage par pertinence
+            # 3. Filtrage par pertinence — 1 article suffit
             articles = self._filter_relevant_articles(articles, channel)
-            # On ne garde que les top_k finaux après re-ranking
-            articles = articles[:effective_top_k]
+            articles = self._select_top_articles(articles, effective_top_k)
 
             if not articles:
                 logger.info("[RAGService] Aucun article suffisamment pertinent pour la requête.")
@@ -300,7 +327,7 @@ class RAGService:
     async def generate_full_answer(
         self,
         query: str,
-        top_k: int = 5,
+        top_k: int = 3,
         channel: str = "web",
         query_embedding: list | None = None,
     ) -> dict:
@@ -312,13 +339,7 @@ class RAGService:
             if cached:
                 return cached
 
-            if channel in ["telegram", "whatsapp"]:
-                top_k = min(top_k, 3)
-            elif channel == "web":
-                top_k = min(
-                    top_k,
-                    int(os.getenv("RAG_WEB_TOP_K", os.getenv("WHATSAPP_TOP_K", "3"))),
-                )
+            top_k = self._effective_top_k(top_k, channel)
 
             if query_embedding is None:
                 query_embedding = self.embedding_service.generate(query)
@@ -330,7 +351,7 @@ class RAGService:
                 articles = await self.llm_service.rerank(query, articles)
 
             articles = self._filter_relevant_articles(articles, channel)
-            articles = articles[:top_k]
+            articles = self._select_top_articles(articles, top_k)
             
             sources = [{"id": a.id, "title": a.title, "url": a.link} for a in articles]
 

@@ -119,16 +119,16 @@ export default function AdminCorpusPage() {
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-6xl px-5 py-5 md:px-8">
-      <header className="rdc-card rdc-motion-in mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3">
+      <header className="border border-border bg-card text-card-foreground rdc-motion-in mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3">
         <div className="flex items-center gap-3">
-          <div className="rdc-icon-badge rounded-lg p-2">
+          <div className="border border-border bg-muted text-foreground rounded-lg p-2">
             <BookOpen size={15} />
           </div>
           <div>
-            <p className="rdc-brand-text text-[11px] font-semibold uppercase tracking-[0.28em]">
+            <p className="text-foreground text-[11px] font-semibold uppercase tracking-[0.28em]">
               {appName}
             </p>
-            <p className="text-[10px] text-slate-500">Corpus · {adminEmail}</p>
+            <p className="text-[10px] text-muted-foreground">Corpus · {adminEmail}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -136,18 +136,18 @@ export default function AdminCorpusPage() {
             type="button"
             onClick={() => void load(true)}
             disabled={refreshing}
-            className="rdc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
           >
             <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
             Actualiser
           </button>
-          <Link href="/admin" className="rdc-btn-ghost rounded-xl px-3 py-1.5 text-xs">
+          <Link href="/admin" className="border border-border bg-transparent hover:bg-muted rounded-xl px-3 py-1.5 text-xs">
             Tableau de bord
           </Link>
           <button
             type="button"
             onClick={() => void logout()}
-            className="rdc-btn-ghost inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
+            className="border border-border bg-transparent hover:bg-muted inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs"
           >
             <LogOut size={13} /> Sortir
           </button>
@@ -155,7 +155,7 @@ export default function AdminCorpusPage() {
       </header>
 
       {error && (
-        <div className="mb-4 rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
@@ -179,12 +179,12 @@ export default function AdminCorpusPage() {
             value: data?.stats.catalog_sources ?? "—",
           },
         ].map((c) => (
-          <article key={c.label} className="rdc-card rounded-2xl p-4">
-            <div className="mb-2 flex items-center gap-2 text-slate-400">
+          <article key={c.label} className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
               {c.icon}
               <p className="text-xs">{c.label}</p>
             </div>
-            <p className="text-2xl font-semibold text-slate-100">
+            <p className="text-2xl font-semibold text-foreground">
               {loading ? "…" : c.value}
             </p>
           </article>
@@ -193,54 +193,54 @@ export default function AdminCorpusPage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Langues */}
-        <section className="rdc-card rounded-2xl p-4">
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
             <Globe2 size={16} className="text-blue-400" /> Par langue
           </h2>
-          <p className="rdc-muted mb-4 text-xs">
-            Déduit de <span className="font-mono text-slate-400">sourceLang</span> dans{" "}
-            <span className="font-mono text-slate-400">sources.json</span> (défaut français).
+          <p className="text-muted-foreground mb-4 text-xs">
+            Déduit de <span className="font-mono text-muted-foreground">sourceLang</span> dans{" "}
+            <span className="font-mono text-muted-foreground">sources.json</span> (défaut français).
           </p>
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-12 animate-pulse rounded-xl bg-slate-800/50" />
+                <div key={n} className="h-12 animate-pulse rounded-xl bg-muted/40" />
               ))}
             </div>
           ) : (
             <ul className="space-y-2">
               {(data?.languages ?? []).map((lang) => (
-                <li key={lang.code} className="rounded-xl border border-slate-600/30 bg-slate-900/35">
+                <li key={lang.code} className="rounded-xl border border-border bg-muted/30">
                   <button
                     type="button"
                     onClick={() => setOpenLang(openLang === lang.code ? null : lang.code)}
                     className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
                   >
-                    <span className="flex items-center gap-2 text-sm text-slate-200">
+                    <span className="flex items-center gap-2 text-sm text-foreground">
                       <span className="rdc-pill rounded px-2 py-0.5 text-[10px] font-bold">
                         {LANG_FLAG[lang.code] ?? lang.code}
                       </span>
                       {lang.label}
                     </span>
-                    <span className="tabular-nums text-sm rdc-brand-text">
+                    <span className="tabular-nums text-sm text-foreground">
                       {lang.count}{" "}
-                      <span className="text-slate-500">({lang.percent}%)</span>
+                      <span className="text-muted-foreground">({lang.percent}%)</span>
                     </span>
                   </button>
                   <div className="mx-3 mb-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
                     <div
-                      className="rdc-accent-bar h-full rounded-full transition-all duration-700"
+                      className="bg-foreground h-full rounded-full transition-all duration-700"
                       style={{ width: `${Math.min(100, lang.percent)}%` }}
                     />
                   </div>
                   {openLang === lang.code && lang.count > 0 && (
-                    <div className="border-t border-slate-700/40 px-3 py-3">
+                    <div className="border-t border-border px-3 py-3">
                       {lang.sources.length > 0 && (
-                        <p className="mb-2 text-[10px] uppercase tracking-wide text-slate-500">
+                        <p className="mb-2 text-[10px] uppercase tracking-wide text-muted-foreground">
                           Principales sources
                         </p>
                       )}
-                      <ul className="mb-3 space-y-1 text-xs text-slate-400">
+                      <ul className="mb-3 space-y-1 text-xs text-muted-foreground">
                         {lang.sources.slice(0, 6).map((s) => (
                           <li key={s.source} className="flex justify-between">
                             <span className="truncate">{s.source}</span>
@@ -250,7 +250,7 @@ export default function AdminCorpusPage() {
                       </ul>
                       {(lang.samples ?? []).length > 0 && (
                         <>
-                          <p className="mb-2 text-[10px] uppercase tracking-wide text-slate-500">
+                          <p className="mb-2 text-[10px] uppercase tracking-wide text-muted-foreground">
                             Exemples récents
                           </p>
                           <ArticleList items={lang.samples ?? []} />
@@ -265,36 +265,36 @@ export default function AdminCorpusPage() {
         </section>
 
         {/* Catégories */}
-        <section className="rdc-card rounded-2xl p-4">
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-100">
+        <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
             <Tags size={16} className="text-blue-400" /> Par catégorie
           </h2>
-          <p className="rdc-muted mb-4 text-xs">
-            Champ PostgreSQL <span className="font-mono text-slate-400">categories[]</span> (URL /
+          <p className="text-muted-foreground mb-4 text-xs">
+            Champ PostgreSQL <span className="font-mono text-muted-foreground">categories[]</span> (URL /
             métadonnées crawler).
           </p>
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-12 animate-pulse rounded-xl bg-slate-800/50" />
+                <div key={n} className="h-12 animate-pulse rounded-xl bg-muted/40" />
               ))}
             </div>
           ) : (
             <ul className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
               {(data?.categories ?? []).map((cat) => (
-                <li key={cat.name} className="rounded-xl border border-slate-600/30 bg-slate-900/35">
+                <li key={cat.name} className="rounded-xl border border-border bg-muted/30">
                   <button
                     type="button"
                     onClick={() => setOpenCat(openCat === cat.name ? null : cat.name)}
                     className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
                   >
-                    <span className="truncate text-sm capitalize text-slate-200">{cat.name}</span>
-                    <span className="shrink-0 tabular-nums text-sm rdc-brand-text">
+                    <span className="truncate text-sm capitalize text-foreground">{cat.name}</span>
+                    <span className="shrink-0 tabular-nums text-sm text-foreground">
                       {cat.count} ({cat.percent}%)
                     </span>
                   </button>
                   {openCat === cat.name && (cat.samples ?? []).length > 0 && (
-                    <div className="border-t border-slate-700/40 px-3 py-3">
+                    <div className="border-t border-border px-3 py-3">
                       <ArticleList items={cat.samples ?? []} />
                     </div>
                   )}
@@ -306,41 +306,41 @@ export default function AdminCorpusPage() {
       </div>
 
       {/* Qualité + sources restantes */}
-      <section className="rdc-card mt-5 rounded-2xl p-4">
-        <h2 className="mb-4 text-sm font-semibold text-slate-100">Qualité & sources</h2>
+      <section className="border border-border bg-card text-card-foreground mt-5 rounded-2xl p-4">
+        <h2 className="mb-4 text-sm font-semibold text-foreground">Qualité & sources</h2>
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4 text-sm">
-            <p className="mb-2 font-medium text-slate-200">Intégrité</p>
-            <ul className="space-y-1 text-slate-400">
+          <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
+            <p className="mb-2 font-medium text-foreground">Intégrité</p>
+            <ul className="space-y-1 text-muted-foreground">
               <li className="flex justify-between">
                 <span>Sans source_id</span>
-                <span className="text-red-300">{data?.stats.missing_source_articles ?? 0}</span>
+                <span className="text-destructive">{data?.stats.missing_source_articles ?? 0}</span>
               </li>
               <li className="flex justify-between">
                 <span>Sans lien</span>
-                <span className="text-red-300">{data?.stats.missing_link_articles ?? 0}</span>
+                <span className="text-destructive">{data?.stats.missing_link_articles ?? 0}</span>
               </li>
               <li className="flex justify-between">
                 <span>Vectorisés</span>
-                <span className="text-emerald-300">{data?.stats.embedded_articles ?? 0}</span>
+                <span className="text-foreground">{data?.stats.embedded_articles ?? 0}</span>
               </li>
             </ul>
           </div>
-          <div className="md:col-span-2 rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-            <p className="mb-2 text-sm font-medium text-slate-200">
+          <div className="md:col-span-2 rounded-xl border border-border bg-muted/40 p-4">
+            <p className="mb-2 text-sm font-medium text-foreground">
               Toutes les sources (volume décroissant)
             </p>
             {loading ? (
-              <div className="h-24 animate-pulse rounded bg-slate-700/40" />
+              <div className="h-24 animate-pulse rounded bg-muted" />
             ) : (
-              <div className="max-h-48 space-y-1 overflow-y-auto text-xs text-slate-300">
+              <div className="max-h-48 space-y-1 overflow-y-auto text-xs text-foreground/90">
                 {(data?.sources_breakdown ?? []).map((row) => (
                   <div key={row.source} className="flex justify-between gap-2">
-                    <span className={row.in_catalog === false ? "text-slate-500" : ""}>
+                    <span className={row.in_catalog === false ? "text-muted-foreground" : ""}>
                       {row.source}
                       {row.in_catalog === false ? " (hors catalogue)" : ""}
                     </span>
-                    <span className="tabular-nums rdc-brand-text">{row.count}</span>
+                    <span className="tabular-nums text-foreground">{row.count}</span>
                   </div>
                 ))}
               </div>
@@ -360,8 +360,8 @@ function ArticleList({ items }: { items: ArticleSample[] }) {
           key={a.id}
           className="rounded-lg border border-slate-600/25 bg-slate-950/50 px-2.5 py-2 text-xs"
         >
-          <p className="line-clamp-2 text-slate-200">{a.title}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+          <p className="line-clamp-2 text-foreground">{a.title}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
             <span>{a.source}</span>
             <span>#{a.id}</span>
             {a.categories.length > 0 && (

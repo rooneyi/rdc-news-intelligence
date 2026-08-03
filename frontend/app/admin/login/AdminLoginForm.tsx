@@ -3,7 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Lock, Shield } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
 type Props = { appName: string; adminEmail: string };
 
@@ -38,59 +46,60 @@ export default function AdminLoginForm({ appName, adminEmail }: Props) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-12">
-      <div className="rdc-card rounded-2xl p-8">
-        <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <div className="rdc-icon-badge rounded-xl p-3">
-            <Shield size={28} />
-          </div>
-          <h1 className="text-lg font-semibold text-slate-100">{appName}</h1>
-          <p className="text-xs text-slate-500">Administration</p>
-          <p className="text-sm text-slate-400">
-            Compte : <span className="text-slate-300">{adminEmail}</span>
-          </p>
-          <p className="text-sm text-slate-400">Saisis le mot de passe pour accéder au tableau de bord.</p>
-        </div>
-
-        <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
-          <label className="block">
-            <span className="mb-1.5 flex items-center gap-2 text-xs font-medium text-slate-400">
-              <Lock size={14} /> Mot de passe
-            </span>
-            <input
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rdc-input w-full rounded-xl border border-slate-600/50 bg-slate-900/60 px-4 py-3 text-slate-100 placeholder:text-slate-600"
-              placeholder="••••••••"
-              disabled={pending}
-              required
-            />
-          </label>
-
-          {error && (
-            <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={pending}
-            className="rdc-btn-primary w-full rounded-xl py-3 text-sm font-semibold disabled:cursor-not-allowed"
-          >
-            {pending ? "Connexion…" : "Se connecter"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center">
-          <Link href="/" className="text-sm text-slate-400 underline-offset-4 hover:text-slate-200 hover:underline">
-            Retour à l&apos;accueil
-          </Link>
-        </p>
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
+      <div className="mb-8 flex items-center justify-between">
+        <Link href="/" className="font-heading text-xl tracking-tight">
+          {appName}
+        </Link>
+        <ThemeToggle />
       </div>
+
+      <Card className="border-border shadow-none">
+        <CardHeader className="gap-2">
+          <CardTitle className="font-heading text-2xl font-normal tracking-tight">
+            Administration
+          </CardTitle>
+          <CardDescription>
+            Compte <span className="text-foreground">{adminEmail}</span>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="password">Mot de passe</Label>
+              <Input
+                id="password"
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                disabled={pending}
+                required
+              />
+            </div>
+
+            {error ? (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <Button type="submit" disabled={pending} className="w-full">
+              {pending ? "Connexion…" : "Se connecter"}
+            </Button>
+          </form>
+
+          <Separator className="my-6" />
+          <p className="text-center">
+            <Link href="/" className={cn(buttonVariants({ variant: "link", size: "sm" }))}>
+              Retour à l&apos;accueil
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
     </main>
   );
 }

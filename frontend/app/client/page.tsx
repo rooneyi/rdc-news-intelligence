@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertCircle,
@@ -14,9 +13,13 @@ import {
   RotateCcw,
   Send,
   Settings,
-  Shield,
   User,
 } from "lucide-react";
+import { AppShell } from "@/components/app-shell";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 type ChatMessage = {
   id: number;
@@ -284,78 +287,69 @@ export default function ClientPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-3 px-3 py-4 md:px-6">
-      <header className="rdc-card flex items-center justify-between rounded-2xl px-4 py-3">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setSideOpen((v) => !v)}
-            className="rounded-lg border border-slate-500/30 bg-slate-700/40 p-2 text-slate-200 md:hidden"
-            aria-label="Afficher la sidebar"
-          >
-            <Menu size={15} />
-          </button>
-          <div className="rdc-icon-badge rounded-lg p-2">
-            <Shield size={14} />
-          </div>
-          <span className="rdc-brand-text text-[11px] font-semibold uppercase tracking-[0.28em]">
-            Espace client
-          </span>
-        </div>
-        <Link
-          href="/"
-          className="rounded-xl border border-slate-500/30 px-3 py-1.5 text-xs text-slate-200"
+    <AppShell
+      brand="RDC News"
+      subtitle="Espace client"
+      links={[{ href: "/", label: "Accueil" }]}
+      maxWidthClass="max-w-7xl"
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          className="md:hidden"
+          onClick={() => setSideOpen((v) => !v)}
+          aria-label="Afficher la sidebar"
         >
-          Accueil
-        </Link>
-      </header>
-
-      <div className="grid flex-1 gap-3 md:grid-cols-[240px_1fr]">
-        {sideOpen && (
-          <aside className="rdc-card flex flex-col gap-3 rounded-2xl p-4">
-            {/* Actions principales */}
+          <Menu />
+        </Button>
+      }
+    >
+      <div className="grid flex-1 gap-4 md:grid-cols-[220px_1fr]">
+        {sideOpen ? (
+          <aside className="flex flex-col gap-4 border border-border p-4">
             <div className="space-y-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                className="w-full justify-start"
                 onClick={startNewChat}
-                className="flex w-full items-center gap-2 rounded-lg border border-slate-600/30 bg-slate-800/40 px-3 py-2 text-left text-sm text-slate-200 transition hover:border-slate-500/50 hover:bg-slate-700/50"
               >
-                <MessageSquarePlus size={14} className="shrink-0 text-slate-400" />
-                Nouveau chat
-              </button>
-              <button
+                <MessageSquarePlus /> Nouveau chat
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                className="w-full justify-start"
                 onClick={restoreSession}
                 disabled={!hasSavedSession}
-                className="flex w-full items-center gap-2 rounded-lg border border-slate-600/30 bg-slate-800/40 px-3 py-2 text-left text-sm text-slate-200 transition hover:border-slate-500/50 hover:bg-slate-700/50 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <RotateCcw size={14} className="shrink-0 text-slate-400" />
-                Reprendre conversation
-              </button>
+                <RotateCcw /> Reprendre
+              </Button>
             </div>
 
-            {/* Questions récentes */}
-            <div className="border-t border-slate-700/40 pt-3">
+            <div className="border-t border-border pt-3">
               <button
                 type="button"
                 onClick={() => setRecentOpen((v) => !v)}
-                className="mb-2 flex w-full items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-400"
+                className="mb-2 flex w-full items-center justify-between text-xs uppercase tracking-wider text-muted-foreground"
               >
                 <span className="flex items-center gap-1.5">
                   <Clock size={11} /> Récentes
                 </span>
                 {recentOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </button>
-              {recentOpen && (
+              {recentOpen ? (
                 <ul className="space-y-1">
                   {recentQueries.length === 0 ? (
-                    <li className="text-xs text-slate-600">Aucune question encore.</li>
+                    <li className="text-xs text-muted-foreground">Aucune question encore.</li>
                   ) : (
                     recentQueries.map((q, i) => (
                       <li key={i}>
                         <button
                           type="button"
                           onClick={() => useRecentQuery(q)}
-                          className="w-full truncate rounded-md px-2 py-1.5 text-left text-xs text-slate-400 transition hover:bg-slate-800/60 hover:text-slate-200"
+                          className="w-full truncate px-2 py-1.5 text-left text-xs text-muted-foreground transition hover:bg-muted hover:text-foreground"
                           title={q}
                         >
                           {q}
@@ -364,15 +358,14 @@ export default function ClientPage() {
                     ))
                   )}
                 </ul>
-              )}
+              ) : null}
             </div>
 
-            {/* Paramètres */}
-            <div className="mt-auto border-t border-slate-700/40 pt-3">
+            <div className="mt-auto border-t border-border pt-3">
               <button
                 type="button"
                 onClick={() => setSettingsOpen((v) => !v)}
-                className="flex w-full items-center gap-2 text-xs text-slate-500 transition hover:text-slate-300"
+                className="flex w-full items-center gap-2 text-xs text-muted-foreground transition hover:text-foreground"
               >
                 <Settings size={12} />
                 Paramètres
@@ -382,27 +375,25 @@ export default function ClientPage() {
                   <ChevronDown size={11} className="ml-auto" />
                 )}
               </button>
-              {settingsOpen && (
-                <div className="mt-2 rounded-lg border border-slate-700/40 bg-slate-900/50 p-3 text-[11px] text-slate-500">
-                  <p className="mb-1 font-medium text-slate-400">Stream idle timeout</p>
-                  <p className="font-mono text-slate-300">
-                    {Math.round(STREAM_IDLE_MS / 60_000)} min
-                  </p>
+              {settingsOpen ? (
+                <div className="mt-2 border border-border bg-muted/30 p-3 text-[11px] text-muted-foreground">
+                  <p className="mb-1 font-medium text-foreground">Stream idle timeout</p>
+                  <p className="font-mono">{Math.round(STREAM_IDLE_MS / 60_000)} min</p>
                   <p className="mt-2 leading-4">
-                    Configurable via{" "}
-                    <span className="font-mono text-slate-400">
-                      NEXT_PUBLIC_RAG_STREAM_IDLE_MS
-                    </span>
+                    Via{" "}
+                    <span className="font-mono">NEXT_PUBLIC_RAG_STREAM_IDLE_MS</span>
                   </p>
                 </div>
-              )}
+              ) : null}
             </div>
           </aside>
-        )}
+        ) : null}
 
-        <section className="rdc-card flex min-h-[75vh] flex-col rounded-2xl">
-          <div className="border-b border-slate-600/30 px-4 py-3">
-            <p className="text-xs uppercase tracking-wider text-slate-400">Conversation RAG</p>
+        <section className="flex min-h-[70vh] flex-col border border-border">
+          <div className="border-b border-border px-4 py-3">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              Conversation
+            </p>
           </div>
 
           <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -411,67 +402,80 @@ export default function ClientPage() {
                 key={msg.id}
                 className={msg.role === "user" ? "flex justify-end" : "flex"}
               >
-                {msg.role === "assistant" && (
-                  <div className="rdc-icon-badge mr-2 mt-1 rounded-full p-2">
+                {msg.role === "assistant" ? (
+                  <div className="mr-2 mt-1 border border-border bg-muted p-2 text-foreground">
                     <Bot size={13} />
                   </div>
-                )}
+                ) : null}
                 <div
-                  className={
+                  className={cn(
+                    "max-w-[82%] px-4 py-3 text-sm",
                     msg.role === "user"
-                      ? "rdc-user-bubble max-w-[82%] rounded-2xl rounded-br-md px-4 py-3 text-sm"
-                      : "max-w-[82%] rounded-2xl rounded-bl-md border border-slate-600/40 bg-slate-800/60 px-4 py-3 text-sm text-slate-200"
-                  }
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-muted/40 text-foreground",
+                  )}
                 >
                   <p className="whitespace-pre-wrap leading-6">{msg.content}</p>
-                  {msg.meta && (
-                    <p className="mt-2 text-xs text-slate-400">{msg.meta}</p>
-                  )}
+                  {msg.meta ? (
+                    <p
+                      className={cn(
+                        "mt-2 text-xs",
+                        msg.role === "user"
+                          ? "text-primary-foreground/70"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {msg.meta}
+                    </p>
+                  ) : null}
                 </div>
-                {msg.role === "user" && (
-                  <div className="ml-2 mt-1 rounded-full border border-slate-500/40 bg-slate-700/40 p-2 text-slate-300">
+                {msg.role === "user" ? (
+                  <div className="ml-2 mt-1 border border-border bg-muted p-2 text-foreground">
                     <User size={13} />
                   </div>
-                )}
+                ) : null}
               </div>
             ))}
-            {loading && (
-              <div className="flex items-center gap-2 text-sm text-slate-400">
-                <Loader2 size={14} className="animate-spin" /> Génération de la
-                réponse...
+            {loading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 size={14} className="animate-spin" /> Génération…
               </div>
-            )}
+            ) : null}
             <div ref={bottomRef} />
           </div>
 
-          {error && (
-            <div className="mx-4 mb-2 flex items-center gap-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
-              <AlertCircle size={14} /> {error}
+          {error ? (
+            <div className="mx-4 mb-2">
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             </div>
-          )}
+          ) : null}
 
-          <div className="border-t border-slate-600/30 p-4">
-            <div className="flex items-end gap-2 rounded-xl border border-slate-500/30 bg-slate-800/50 p-2">
-              <textarea
+          <div className="border-t border-border p-4">
+            <div className="flex items-end gap-2 border border-border p-2">
+              <Textarea
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKey}
                 rows={1}
                 placeholder="Pose ta question (Entrée pour envoyer)"
-                className="max-h-32 flex-1 resize-none bg-transparent px-2 py-1 text-sm text-slate-100 outline-none placeholder:text-slate-500"
+                className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
               />
-              <button
+              <Button
+                type="button"
+                size="icon"
                 onClick={() => void handleSubmit()}
                 disabled={!query.trim() || loading}
-                className="rdc-btn-primary rounded-lg p-2 disabled:cursor-not-allowed"
                 aria-label="Envoyer"
               >
-                <Send size={14} />
-              </button>
+                <Send />
+              </Button>
             </div>
           </div>
         </section>
       </div>
-    </main>
+    </AppShell>
   );
 }

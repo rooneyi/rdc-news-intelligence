@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -18,6 +17,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useAdminBranding } from "@/app/admin/admin-branding-context";
+import { AppShell } from "@/components/app-shell";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_CRAWL_LIMIT_OPTIONS, normalizeCrawlLimitOptions } from "@/lib/crawler-limits";
 import { SourcesPieChart } from "../SourcesPieChart";
 
@@ -353,104 +354,87 @@ export default function AdminPage() {
   );
 
   const skeletonCard = (
-    <article className="rdc-card animate-pulse rounded-2xl p-4">
-      <div className="mb-2 h-4 w-32 rounded bg-slate-700/60" />
-      <div className="h-8 w-20 rounded bg-slate-700/60" />
+    <article className="border border-border bg-card text-card-foreground animate-pulse rounded-2xl p-4">
+      <div className="mb-2 h-4 w-32 rounded bg-muted" />
+      <div className="h-8 w-20 rounded bg-muted" />
     </article>
   );
 
   const totalArticles = data?.stats.total_articles ?? 0;
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-6xl px-5 py-5 md:px-8">
-      <header className="rdc-card mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="rdc-icon-badge rounded-lg p-2">
-            <Shield size={15} />
-          </div>
-          <div>
-            <p className="rdc-brand-text text-[11px] font-semibold uppercase tracking-[0.28em]">
-              {appName}
-            </p>
-            <p className="text-[10px] text-slate-500">Administration · {adminEmail}</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-500/40 px-3 py-1.5 text-xs text-slate-200 transition hover:border-slate-400/60"
-          >
-            <LogOut size={14} /> Déconnexion
-          </button>
-          <Link href="/admin/corpus" className="rdc-btn-primary rounded-xl px-3 py-1.5 text-xs font-semibold">
-            Corpus détaillé
-          </Link>
-          <Link href="/" className="rdc-btn-ghost rounded-xl px-3 py-1.5 text-xs">
-            Accueil
-          </Link>
-        </div>
-      </header>
-
+    <AppShell
+      brand={appName}
+      subtitle={`Administration · ${adminEmail}`}
+      links={[
+        { href: "/admin/corpus", label: "Corpus" },
+        { href: "/", label: "Accueil" },
+      ]}
+      actions={
+        <Button type="button" variant="outline" size="sm" onClick={() => void logout()}>
+          <LogOut /> Déconnexion
+        </Button>
+      }
+    >
       <section className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {loading
           ? [1, 2, 3, 4, 5, 6].map((n) => <div key={n}>{skeletonCard}</div>)
           : cards.map((s) => (
-          <article key={s.label} className="rdc-card rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-400/40">
-            <div className="mb-2 flex items-center gap-2 text-slate-400">
+          <article key={s.label} className="border border-border bg-card text-card-foreground rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-border">
+            <div className="mb-2 flex items-center gap-2 text-muted-foreground">
               {s.icon}
               <p className="text-xs">{s.label}</p>
             </div>
-            <p className="text-2xl font-semibold text-slate-100">{s.value}</p>
+            <p className="text-2xl font-semibold text-foreground">{s.value}</p>
           </article>
         ))}
       </section>
 
-      <section className="rdc-card mb-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mb-4 rounded-2xl p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-slate-200">Collecte des sources (crawler)</p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="text-sm font-semibold text-foreground">Collecte des sources (crawler)</p>
+            <p className="mt-1 text-xs text-muted-foreground">
               Lance le même pipeline que le cron (toutes les sources, limite par source), puis le
               re-embedding si activé.
             </p>
           </div>
           {crawlerJob?.running ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-200">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground">
               <RefreshCw size={12} className="animate-spin" /> En cours…
             </span>
           ) : crawlerJob?.status === "success" ? (
-            <span className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">
+            <span className="rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground">
               Dernier crawl : OK
             </span>
           ) : crawlerJob?.status === "error" ? (
-            <span className="rounded-lg border border-red-400/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-200">
+            <span className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-xs text-destructive">
               Dernier crawl : erreur
             </span>
           ) : null}
         </div>
 
         {crawlerError && (
-          <div className="mb-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+          <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {crawlerError}
           </div>
         )}
 
         {crawlerJob?.message && !crawlerJob.running ? (
-          <p className="mb-3 text-xs text-slate-400">{crawlerJob.message}</p>
+          <p className="mb-3 text-xs text-muted-foreground">{crawlerJob.message}</p>
         ) : null}
         {crawlerJob?.error ? (
-          <p className="mb-3 text-xs text-red-300">{crawlerJob.error}</p>
+          <p className="mb-3 text-xs text-destructive">{crawlerJob.error}</p>
         ) : null}
 
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-xs text-slate-400">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Articles max / source
             <select
               value={crawlLimit}
               onChange={(e) => setCrawlLimit(Number(e.target.value))}
               disabled={adminJobBusy || crawlerStarting}
-              className="rounded-lg border border-slate-600/40 bg-slate-900/60 px-3 py-2 text-sm text-slate-200"
+              className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
             >
               {crawlLimitOptions.map((n) => (
                 <option key={n} value={n}>
@@ -459,13 +443,13 @@ export default function AdminPage() {
               ))}
             </select>
           </label>
-          <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 pb-2 text-xs text-foreground/90">
             <input
               type="checkbox"
               checked={crawlReembed}
               onChange={(e) => setCrawlReembed(e.target.checked)}
               disabled={adminJobBusy || crawlerStarting}
-              className="rounded border-slate-500"
+              className="rounded border-border"
             />
             Re-embedding après crawl
           </label>
@@ -473,7 +457,7 @@ export default function AdminPage() {
             type="button"
             onClick={() => void startCrawler()}
             disabled={adminJobBusy || crawlerStarting}
-            className="rdc-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Play size={14} />
             {crawlerStarting
@@ -485,95 +469,95 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <section className="rdc-card mb-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mb-4 rounded-2xl p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-slate-200">
+            <p className="text-sm font-semibold text-foreground">
               Index vectoriel & catégories (Chroma)
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-muted-foreground">
               Re-synchronise les embeddings vers Chroma après un changement de base. Peut d’abord
               remplir les catégories manquantes (depuis l’URL), puis ré-indexer.
             </p>
           </div>
           {maintenanceJob?.running ? (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-200">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground">
               <RefreshCw size={12} className="animate-spin" /> Maintenance…
             </span>
           ) : maintenanceJob?.status === "success" ? (
-            <span className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-200">
+            <span className="rounded-lg border border-border bg-muted px-2.5 py-1 text-xs text-foreground">
               Dernière maintenance : OK
             </span>
           ) : maintenanceJob?.status === "error" ? (
-            <span className="rounded-lg border border-red-400/30 bg-red-500/10 px-2.5 py-1 text-xs text-red-200">
+            <span className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-xs text-destructive">
               Dernière maintenance : erreur
             </span>
           ) : null}
         </div>
 
         {maintenanceError && (
-          <div className="mb-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+          <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {maintenanceError}
           </div>
         )}
 
         {maintenanceJob?.message && !maintenanceJob.running ? (
-          <p className="mb-2 text-xs text-slate-400">{maintenanceJob.message}</p>
+          <p className="mb-2 text-xs text-muted-foreground">{maintenanceJob.message}</p>
         ) : null}
         {maintenanceJob?.categories_result ? (
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-xs text-muted-foreground">
             Catégories : {maintenanceJob.categories_result.updated ?? 0} mis à jour /{" "}
             {maintenanceJob.categories_result.scanned ?? 0} scannés.
           </p>
         ) : null}
         {maintenanceJob?.reembed_result ? (
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-xs text-muted-foreground">
             Embeddings : {maintenanceJob.reembed_result.reembedded ?? 0} vectorisés /{" "}
             {maintenanceJob.reembed_result.processed ?? 0} traités.
           </p>
         ) : null}
         {maintenanceJob?.error ? (
-          <p className="mb-3 text-xs text-red-300">{maintenanceJob.error}</p>
+          <p className="mb-3 text-xs text-destructive">{maintenanceJob.error}</p>
         ) : null}
 
         <div className="flex flex-col gap-3">
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground/90">
             <input
               type="checkbox"
               checked={reembedForceAll}
               onChange={(e) => setReembedForceAll(e.target.checked)}
               disabled={adminJobBusy || maintenanceStarting}
-              className="rounded border-slate-500"
+              className="rounded border-border"
             />
             Tout le corpus (après changement BDD / reset Chroma)
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground/90">
             <input
               type="checkbox"
               checked={reembedOnlyNoCategory}
               onChange={(e) => setReembedOnlyNoCategory(e.target.checked)}
               disabled={adminJobBusy || maintenanceStarting}
-              className="rounded border-slate-500"
+              className="rounded border-border"
             />
             Re-embedding uniquement sur les articles sans catégorie
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground/90">
             <input
               type="checkbox"
               checked={reembedBackfillCategories}
               onChange={(e) => setReembedBackfillCategories(e.target.checked)}
               disabled={adminJobBusy || maintenanceStarting}
-              className="rounded border-slate-500"
+              className="rounded border-border"
             />
             Remplir les catégories manquantes avant (inférence URL)
           </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-500">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
               checked={reembedFetchHtml}
               onChange={(e) => setReembedFetchHtml(e.target.checked)}
               disabled={adminJobBusy || maintenanceStarting || !reembedBackfillCategories}
-              className="rounded border-slate-500"
+              className="rounded border-border"
             />
             Re-télécharger les pages pour les catégories (lent, optionnel)
           </label>
@@ -581,7 +565,7 @@ export default function AdminPage() {
             type="button"
             onClick={() => void startMaintenance()}
             disabled={adminJobBusy || maintenanceStarting}
-            className="rdc-btn-primary inline-flex w-fit items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex w-fit items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Layers size={14} />
             {maintenanceStarting
@@ -593,64 +577,64 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <section className="rdc-card rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-semibold text-slate-200">Vue système réelle (backend)</p>
+          <p className="text-sm font-semibold text-foreground">Vue système réelle (backend)</p>
           <button
             onClick={() => void loadOverview(true)}
             disabled={refreshing}
-            className="rdc-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
           >
             <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />{" "}
             {refreshing ? "Actualisation..." : "Rafraîchir"}
           </button>
         </div>
         {error && (
-          <div className="mb-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+          <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
           </div>
         )}
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-            <p className="mb-2 text-sm font-semibold text-slate-100">Top sources en base</p>
+          <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <p className="mb-2 text-sm font-semibold text-foreground">Top sources en base</p>
             {loading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-5 w-full animate-pulse rounded bg-slate-700/60" />
+                  <div key={n} className="h-5 w-full animate-pulse rounded bg-muted" />
                 ))}
               </div>
             ) : (
-              <ul className="space-y-1 text-sm text-slate-300">
+              <ul className="space-y-1 text-sm text-foreground/90">
                 {(data?.top_sources ?? []).map((row) => (
                   <li key={row.source} className="flex items-center justify-between">
                     <span className="truncate">{row.source}</span>
-                    <span className="rdc-brand-text">{row.count}</span>
+                    <span className="text-foreground">{row.count}</span>
                   </li>
                 ))}
               </ul>
             )}
           </div>
-          <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-            <p className="mb-2 text-sm font-semibold text-slate-100">Qualité des données</p>
+          <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <p className="mb-2 text-sm font-semibold text-foreground">Qualité des données</p>
             {loading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((n) => (
-                  <div key={n} className="h-5 w-full animate-pulse rounded bg-slate-700/60" />
+                  <div key={n} className="h-5 w-full animate-pulse rounded bg-muted" />
                 ))}
               </div>
             ) : (
-              <ul className="space-y-1 text-sm text-slate-300">
+              <ul className="space-y-1 text-sm text-foreground/90">
                 <li className="flex items-center justify-between">
                   <span>Articles sans source</span>
-                  <span className="text-red-300">{data?.stats.missing_source_articles ?? 0}</span>
+                  <span className="text-destructive">{data?.stats.missing_source_articles ?? 0}</span>
                 </li>
                 <li className="flex items-center justify-between">
                   <span>Articles sans lien</span>
-                  <span className="text-red-300">{data?.stats.missing_link_articles ?? 0}</span>
+                  <span className="text-destructive">{data?.stats.missing_link_articles ?? 0}</span>
                 </li>
                 <li className="flex items-center justify-between">
                   <span>Backend IA</span>
-                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                  <span className="inline-flex items-center gap-1 text-foreground">
                     <Server size={12} /> En ligne
                   </span>
                 </li>
@@ -660,16 +644,16 @@ export default function AdminPage() {
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-            <p className="mb-1 text-sm font-semibold text-slate-100">Répartition des sources</p>
-            <p className="mb-3 text-[11px] leading-snug text-slate-500">
-              Toutes les entrées de <span className="font-mono text-slate-400">sources.json</span> avec leur
+          <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <p className="mb-1 text-sm font-semibold text-foreground">Répartition des sources</p>
+            <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
+              Toutes les entrées de <span className="font-mono text-muted-foreground">sources.json</span> avec leur
               volume en base (0 si pas encore crawlé). Les sources présentes en base mais absentes du fichier
               sont marquées « hors catalogue ».
             </p>
 
-            <div className="mb-5 rounded-xl border border-slate-600/20 bg-slate-900/35 p-4">
-              <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-wide text-slate-500">
+            <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4">
+              <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 Vue circulaire (ordre antihoraire · animation dans ce sens)
               </p>
               <SourcesPieChart breakdown={data?.sources_breakdown ?? []} loading={loading} />
@@ -678,7 +662,7 @@ export default function AdminPage() {
             {loading ? (
               <div className="space-y-2">
                 {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="h-8 w-full animate-pulse rounded bg-slate-700/60" />
+                  <div key={n} className="h-8 w-full animate-pulse rounded bg-muted" />
                 ))}
               </div>
             ) : (
@@ -688,18 +672,18 @@ export default function AdminPage() {
                   const orphan = row.in_catalog === false;
                   return (
                     <div key={row.source}>
-                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-300">
-                        <span className={`min-w-0 truncate ${orphan ? "text-slate-500" : ""}`}>
+                      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-foreground/90">
+                        <span className={`min-w-0 truncate ${orphan ? "text-muted-foreground" : ""}`}>
                           {row.source}
                           {orphan ? (
-                            <span className="ml-1 text-[10px] font-normal text-slate-500">(hors catalogue)</span>
+                            <span className="ml-1 text-[10px] font-normal text-muted-foreground">(hors catalogue)</span>
                           ) : null}
                         </span>
-                        <span className={orphan ? "text-slate-500" : ""}>{row.count}</span>
+                        <span className={orphan ? "text-muted-foreground" : ""}>{row.count}</span>
                       </div>
-                      <div className="h-2 rounded bg-slate-700/60">
+                      <div className="h-2 rounded bg-muted">
                         <div
-                          className={`h-2 rounded transition-all duration-500 ${orphan ? "bg-slate-500/50" : "rdc-accent-bar"}`}
+                          className={`h-2 rounded transition-all duration-500 ${orphan ? "bg-slate-500/50" : "bg-foreground"}`}
                           style={{ width: `${width}%` }}
                         />
                       </div>
@@ -710,20 +694,20 @@ export default function AdminPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-            <p className="mb-3 text-sm font-semibold text-slate-100">Derniers articles ingérés</p>
+          <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <p className="mb-3 text-sm font-semibold text-foreground">Derniers articles ingérés</p>
             {loading ? (
               <div className="space-y-2">
                 {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="h-10 w-full animate-pulse rounded bg-slate-700/60" />
+                  <div key={n} className="h-10 w-full animate-pulse rounded bg-muted" />
                 ))}
               </div>
             ) : (
               <ul className="space-y-2">
                 {(data?.latest_articles ?? []).map((article) => (
-                  <li key={article.id} className="rounded-lg border border-slate-600/20 bg-slate-900/40 p-2">
-                    <p className="line-clamp-2 text-sm text-slate-200">{article.title}</p>
-                    <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
+                  <li key={article.id} className="rounded-lg border border-border bg-muted/30 p-2">
+                    <p className="line-clamp-2 text-sm text-foreground">{article.title}</p>
+                    <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                       <span>{article.source}</span>
                       <span>#{article.id}</span>
                     </div>
@@ -736,19 +720,19 @@ export default function AdminPage() {
       </section>
 
       {/* ── Monitoring temps réel ────────────────────────────── */}
-      <section className="rdc-card mt-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mt-4 rounded-2xl p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Activity size={15} className="text-slate-400" />
-            <p className="text-sm font-semibold text-slate-200">Monitoring temps réel</p>
-            <span className="rounded-md border border-slate-600/40 px-1.5 py-0.5 text-[10px] text-slate-500">
+            <Activity size={15} className="text-muted-foreground" />
+            <p className="text-sm font-semibold text-foreground">Monitoring temps réel</p>
+            <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
               Métriques depuis le dernier démarrage
             </span>
           </div>
           <button
             onClick={() => void loadMonitoring(true)}
             disabled={monitoringRefreshing}
-            className="rdc-btn-primary inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed"
           >
             <RefreshCw size={12} className={monitoringRefreshing ? "animate-spin" : ""} />
             {monitoringRefreshing ? "…" : "Rafraîchir"}
@@ -758,25 +742,25 @@ export default function AdminPage() {
         {monitoringLoading ? (
           <div className="grid gap-3 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-24 animate-pulse rounded-xl bg-slate-700/40" />
+              <div key={n} className="h-24 animate-pulse rounded-xl bg-muted" />
             ))}
           </div>
         ) : monitoring ? (
           <div className="grid gap-3 md:grid-cols-3">
 
             {/* Circuit breaker */}
-            <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Circuit breaker Ollama
               </p>
               {(() => {
                 const s = monitoring.circuit_breaker.state;
                 const palette =
                   s === "CLOSED"
-                    ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                    ? "border-border bg-muted text-foreground"
                     : s === "HALF_OPEN"
-                    ? "border-amber-400/30 bg-amber-500/10 text-amber-200"
-                    : "border-red-400/30 bg-red-500/10 text-red-200";
+                    ? "border-border bg-muted text-foreground"
+                    : "border-destructive/30 bg-destructive/10 text-destructive";
                 const dot =
                   s === "CLOSED" ? "bg-emerald-400" : s === "HALF_OPEN" ? "bg-amber-400" : "bg-red-400";
                 return (
@@ -786,7 +770,7 @@ export default function AdminPage() {
                   </div>
                 );
               })()}
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-muted-foreground">
                 {monitoring.circuit_breaker.failures} échec
                 {monitoring.circuit_breaker.failures !== 1 ? "s" : ""} /{" "}
                 seuil&nbsp;{monitoring.circuit_breaker.threshold}
@@ -794,12 +778,12 @@ export default function AdminPage() {
             </div>
 
             {/* Messages par canal */}
-            <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Messages reçus
                 </p>
-                <span className="rdc-brand-text text-lg font-semibold">
+                <span className="text-foreground text-lg font-semibold">
                   {monitoring.messages.total}
                 </span>
               </div>
@@ -816,12 +800,12 @@ export default function AdminPage() {
                   const w = Math.max(4, (count / total) * 100);
                   return (
                     <li key={key}>
-                      <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                         <span className="flex items-center gap-1">{icon} {label}</span>
-                        <span className="text-slate-300">{count}</span>
+                        <span className="text-foreground/90">{count}</span>
                       </div>
-                      <div className="h-1.5 rounded bg-slate-700/60">
-                        <div className="rdc-accent-bar h-1.5 rounded transition-all duration-500" style={{ width: `${w}%` }} />
+                      <div className="h-1.5 rounded bg-muted">
+                        <div className="bg-foreground h-1.5 rounded transition-all duration-500" style={{ width: `${w}%` }} />
                       </div>
                     </li>
                   );
@@ -830,40 +814,40 @@ export default function AdminPage() {
             </div>
 
             {/* Cache RAG */}
-            <div className="rounded-xl border border-slate-600/30 bg-slate-800/40 p-4">
+            <div className="rounded-xl border border-border bg-muted/40 p-4">
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Cache RAG
                 </p>
-                <span className={`text-lg font-semibold ${monitoring.cache.hit_rate_pct >= 50 ? "text-emerald-300" : monitoring.cache.hit_rate_pct >= 20 ? "text-amber-300" : "text-slate-400"}`}>
+                <span className={`text-lg font-semibold ${monitoring.cache.hit_rate_pct >= 50 ? "text-foreground" : monitoring.cache.hit_rate_pct >= 20 ? "text-amber-300" : "text-muted-foreground"}`}>
                   {monitoring.cache.hit_rate_pct}%
                 </span>
               </div>
-              <div className="mb-3 h-2 rounded bg-slate-700/60">
+              <div className="mb-3 h-2 rounded bg-muted">
                 <div
                   className="h-2 rounded bg-emerald-500/70 transition-all duration-500"
                   style={{ width: `${Math.min(100, monitoring.cache.hit_rate_pct)}%` }}
                 />
               </div>
-              <ul className="space-y-1 text-xs text-slate-400">
+              <ul className="space-y-1 text-xs text-muted-foreground">
                 <li className="flex justify-between">
                   <span>Hits (cache)</span>
-                  <span className="text-emerald-300">{monitoring.cache.hits}</span>
+                  <span className="text-foreground">{monitoring.cache.hits}</span>
                 </li>
                 <li className="flex justify-between">
                   <span>Misses (Ollama)</span>
-                  <span className="text-slate-300">{monitoring.cache.misses}</span>
+                  <span className="text-foreground/90">{monitoring.cache.misses}</span>
                 </li>
                 <li className="flex justify-between">
                   <span>Total requêtes</span>
-                  <span className="text-slate-300">{monitoring.cache.total}</span>
+                  <span className="text-foreground/90">{monitoring.cache.total}</span>
                 </li>
               </ul>
             </div>
 
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Impossible de charger les métriques de monitoring.</p>
+          <p className="text-xs text-muted-foreground">Impossible de charger les métriques de monitoring.</p>
         )}
       </section>
     </main>

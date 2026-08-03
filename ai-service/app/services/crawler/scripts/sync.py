@@ -4,20 +4,19 @@ Script CLI sync pour lancer le crawler de manière synchrone.
 Usage:
     python -m app.services.crawler.scripts.sync --source-id radiookapi.net
     python -m app.services.crawler.scripts.sync --source-id radiookapi.net --page-range 1:3
-    python -m app.services.crawler.scripts.sync --source-id mediacongo.net --limit 5
+    python -m app.services.crawler.scripts.sync --source-id all --prefer-rdc
 """
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
-import json
 from pathlib import Path
 from typing import Optional
 
 from app.services.crawler.config import load_crawler_settings
-from app.services.crawler.http.http_client import SyncHttpClient
-from app.services.crawler.http.open_graph import OpenGraphParser
+from app.services.crawler.http.http_client import HttpError, SyncHttpClient
 from app.services.crawler.process.crawler import SyncCrawler
 from app.services.crawler.source_catalog import load_all_source_configs
 
@@ -43,7 +42,40 @@ KNOWN_SOURCES = {
     },
 }
 
+DEFAULT_PRIORITY_SOURCES = (
+    "radiookapi.net",
+    "7sur7.cd",
+    "mediacongo.net",
+    "actualite.cd",
+    "acp.cd",
+    "lesvolcansnews.net",
+    "habarirdc.net",
+    "rfi.fr",
+    "france24.com",
+    "bbc.com",
+    "voaafrique.com",
+    "dw.com",
+)
+
 SOURCES_FILE = Path(__file__).resolve().parents[4] / "data" / "crawler" / "sources.json"
+
+
+def _priority_source_ids() -> list[str]:
+    raw = os.getenv("CRAWL_PRIORITY_SOURCES", "").strip()
+    if raw:
+        return [s.strip() for s in raw.split(",") if s.strip()]
+    return list(DEFAULT_PRIORITY_SOURCES)
+
+
+def order_source_ids(source_ids: list[str], *, prefer_rdc: bool) -> list[str]:
+    """RDC / priorité d'abord, puis le reste (ordre catalogue)."""
+    if not prefer_rdc:
+        return list(source_ids)
+    priority = _priority_source_ids()
+    rank = {sid: i for i, sid in enumerate(priority)}
+    known = [s for s in priority if s in source_ids]
+    rest = [s for s in source_ids if s not in rank]
+    return known + rest
 
 
 def _is_probable_syndication_feed(markup: str) -> bool:
@@ -138,8 +170,6 @@ def get_article_urls(
 ) -> tuple[list[str], dict[str, str]]:
     """Récupère les URLs à crawler et les catégories connues (liste / flux RSS)."""
     from bs4 import BeautifulSoup
-    from app.services.crawler.config import load_crawler_settings
-    from app.services.crawler.http.http_client import SyncHttpClient
 
     settings = load_crawler_settings()
     client = SyncHttpClient(settings.http)
@@ -162,47 +192,70 @@ def get_article_urls(
     listing_url = source["listing_url"]
     selector = source.get("article_selector") or "a"
     listing_cats = source.get("categories") if source.get("supports_categories") else [None]
+    consecutive_429 = 0
 
-    for category in listing_cats or [None]:
-        for page in range(start_page, end_page + 1):
-            try:
-                page_url = listing_url
-                if category:
-                    page_url = listing_url.replace("{category}", str(category))
-                page_url = page_url if page == 1 else f"{page_url}?page={page}"
+    try:
+        for category in listing_cats or [None]:
+            stop_source = False
+            for page in range(start_page, end_page + 1):
+                try:
+                    page_url = listing_url
+                    if category:
+                        page_url = listing_url.replace("{category}", str(category))
+                    page_url = page_url if page == 1 else f"{page_url}?page={page}"
 
-                logger.info("Fetching listing page %d: %s", page, page_url)
-                resp = client.get(page_url)
-                text = resp.text
-                soup = BeautifulSoup(text, "lxml")
-                page_urls: list[str] = []
-                for link in soup.select(selector):
-                    href = link.get("href", "")
-                    if not href:
+                    logger.info("Fetching listing page %d: %s", page, page_url)
+                    resp = client.get(page_url)
+                    consecutive_429 = 0
+                    text = resp.text
+                    soup = BeautifulSoup(text, "lxml")
+                    page_urls: list[str] = []
+                    for link in soup.select(selector):
+                        href = link.get("href", "")
+                        if not href:
+                            continue
+                        full_url = href if href.startswith("http") else f"{base_url.rstrip('/')}/{href.lstrip('/')}"
+                        if full_url not in page_urls:
+                            page_urls.append(full_url)
+
+                    feed_hints: dict[str, str] = {}
+                    if not page_urls:
+                        page_urls, feed_hints = _urls_from_feed_markup(text)
+
+                    for full_url in page_urls:
+                        if full_url not in urls:
+                            urls.append(full_url)
+                        if category and full_url not in url_categories:
+                            url_categories[full_url] = str(category)
+                        if full_url in feed_hints and full_url not in url_categories:
+                            url_categories[full_url] = feed_hints[full_url]
+
+                    if limit and len(urls) >= limit:
+                        urls = urls[:limit]
+                        stop_source = True
+                        break
+
+                except HttpError as exc:
+                    if getattr(exc, "status", None) == 429:
+                        consecutive_429 += 1
+                        logger.warning(
+                            "[%s] Listing HTTP 429 (page %s) — skip page/source",
+                            source_id,
+                            page,
+                        )
+                        if consecutive_429 >= 2:
+                            stop_source = True
+                            break
                         continue
-                    full_url = href if href.startswith("http") else f"{base_url.rstrip('/')}/{href.lstrip('/')}"
-                    if full_url not in page_urls:
-                        page_urls.append(full_url)
-
-                feed_hints: dict[str, str] = {}
-                if not page_urls:
-                    page_urls, feed_hints = _urls_from_feed_markup(text)
-
-                for full_url in page_urls:
-                    if full_url not in urls:
-                        urls.append(full_url)
-                    if category and full_url not in url_categories:
-                        url_categories[full_url] = str(category)
-                    if full_url in feed_hints and full_url not in url_categories:
-                        url_categories[full_url] = feed_hints[full_url]
-
-                if limit and len(urls) >= limit:
-                    urls = urls[:limit]
-                    break
-
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Erreur page %d: %s", page, exc)
-                continue
+                    logger.warning("Erreur page %d: %s", page, exc)
+                    continue
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Erreur page %d: %s", page, exc)
+                    continue
+            if stop_source:
+                break
+    finally:
+        client.close()
 
     logger.info("Total URLs trouvées: %d (%d avec catégorie liste/RSS)", len(urls), len(url_categories))
     return urls, url_categories
@@ -210,27 +263,62 @@ def get_article_urls(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="RDC News Crawler - Mode Sync")
-    parser.add_argument("--source-id", required=True, help="ID de la source (ex: radiookapi.net ou 'all' pour toutes)")
+    parser.add_argument("--source-id", required=True, help="ID de la source (ex: radiookapi.net ou 'all')")
     parser.add_argument("--page-range", help="Pages à crawler (ex: 1:5)", default=None)
     parser.add_argument("--limit", type=int, help="Limite d'articles", default=None)
     parser.add_argument("--category", help="Catégorie à filtrer", default=None)
+    parser.add_argument(
+        "--prefer-rdc",
+        dest="prefer_rdc",
+        action="store_true",
+        default=True,
+        help="Trier les sources RDC / priorité d'abord (défaut: activé)",
+    )
+    parser.add_argument(
+        "--no-prefer-rdc",
+        dest="prefer_rdc",
+        action="store_false",
+        help="Conserver l'ordre du catalogue",
+    )
     args = parser.parse_args()
 
     logger.info("=== Démarrage du crawler sync ===")
-    logger.info("Source: %s | Pages: %s | Limite: %s", args.source_id, args.page_range, args.limit)
+    logger.info(
+        "Source: %s | Pages: %s | Limite: %s | prefer_rdc=%s",
+        args.source_id,
+        args.page_range,
+        args.limit,
+        args.prefer_rdc,
+    )
 
     try:
         settings = load_crawler_settings()
         logger.info("Data dir: %s", settings.data_dir)
         logger.info("Backend: %s", settings.backend_endpoint or "non configuré (JSONL seulement)")
+        logger.info(
+            "Workers=%s batch=%s dedupe_db=%s skip_on_429=%s",
+            settings.fetch_workers,
+            settings.batch_size,
+            settings.dedupe_against_db,
+            settings.http.skip_on_429,
+        )
 
         all_sources = _known_sources_dict()
         source_ids = list(all_sources.keys()) if args.source_id == "all" else [args.source_id]
+        if args.source_id == "all":
+            source_ids = order_source_ids(source_ids, prefer_rdc=args.prefer_rdc)
+            logger.info("Ordre sources (%d): %s", len(source_ids), ", ".join(source_ids[:12]) + ("…" if len(source_ids) > 12 else ""))
 
         total_articles = 0
         for sid in source_ids:
             logger.info("--- Source: %s ---", sid)
-            urls, url_categories = get_article_urls(sid, args.page_range, args.limit)
+            try:
+                urls, url_categories = get_article_urls(sid, args.page_range, args.limit)
+            except HttpError as exc:
+                if getattr(exc, "status", None) == 429:
+                    logger.warning("[%s] Skip source (429)", sid)
+                    continue
+                raise
             if not urls:
                 logger.warning("Aucune URL trouvée pour la source %s", sid)
                 continue
@@ -257,4 +345,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-

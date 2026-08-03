@@ -101,17 +101,17 @@ export function SourcesPieChart({ breakdown, loading }: Props) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-slate-600/30 bg-slate-900/40">
-        <div className="h-40 w-40 animate-pulse rounded-full bg-slate-700/50" />
+      <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-border bg-muted/30">
+        <div className="h-40 w-40 animate-pulse rounded-full bg-muted" />
       </div>
     );
   }
 
   if (segments.length === 0) {
     return (
-      <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-600/40 bg-slate-900/30 p-6 text-center text-sm text-slate-500">
+      <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-slate-900/30 p-6 text-center text-sm text-muted-foreground">
         <p>Aucune donnée à afficher</p>
-        <p className="text-xs text-slate-600">Il faut au moins un article avec une source en base.</p>
+        <p className="text-xs text-muted-foreground">Il faut au moins un article avec une source en base.</p>
       </div>
     );
   }
@@ -141,15 +141,15 @@ export function SourcesPieChart({ breakdown, loading }: Props) {
         </svg>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="text-center">
-            <p className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Articles</p>
-            <p className="text-xl font-semibold tabular-nums text-slate-100">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Articles</p>
+            <p className="text-xl font-semibold tabular-nums text-foreground">
               {slices.reduce((s, x) => s + x.count, 0)}
             </p>
           </div>
         </div>
       </div>
 
-      <ul className="max-h-52 min-w-0 flex-1 space-y-1.5 overflow-y-auto text-xs text-slate-300">
+      <ul className="max-h-52 min-w-0 flex-1 space-y-1.5 overflow-y-auto text-xs text-foreground/90">
         {segments.map((seg, i) => (
           <li key={`${seg.label}-${i}`} className="flex items-center gap-2">
             <span
@@ -159,7 +159,7 @@ export function SourcesPieChart({ breakdown, loading }: Props) {
             <span className="min-w-0 flex-1 truncate" title={seg.label}>
               {seg.label}
             </span>
-            <span className="shrink-0 tabular-nums text-slate-400">{seg.count}</span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">{seg.count}</span>
           </li>
         ))}
       </ul>
