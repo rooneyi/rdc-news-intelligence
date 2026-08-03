@@ -353,7 +353,7 @@ export default function AdminPage() {
   );
 
   const skeletonCard = (
-    <article className="border border-border bg-card text-card-foreground animate-pulse rounded-2xl p-4">
+    <article className="border border-border bg-card text-card-foreground animate-pulse p-4">
       <div className="mb-2 h-4 w-32 rounded bg-muted" />
       <div className="h-8 w-20 rounded bg-muted" />
     </article>
@@ -379,7 +379,7 @@ export default function AdminPage() {
         {loading
           ? [1, 2, 3, 4, 5, 6].map((n) => <div key={n}>{skeletonCard}</div>)
           : cards.map((s) => (
-          <article key={s.label} className="border border-border bg-card text-card-foreground rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-border">
+          <article key={s.label} className="border border-border bg-card text-card-foreground p-4 transition hover:border-border">
             <div className="mb-2 flex items-center gap-2 text-muted-foreground">
               {s.icon}
               <p className="text-xs">{s.label}</p>
@@ -389,7 +389,7 @@ export default function AdminPage() {
         ))}
       </section>
 
-      <section className="border border-border bg-card text-card-foreground mb-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mb-4 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-foreground">Collecte des sources (crawler)</p>
@@ -456,7 +456,7 @@ export default function AdminPage() {
             type="button"
             onClick={() => void startCrawler()}
             disabled={adminJobBusy || crawlerStarting}
-            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Play size={14} />
             {crawlerStarting
@@ -468,7 +468,7 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <section className="border border-border bg-card text-card-foreground mb-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mb-4 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-foreground">
@@ -564,7 +564,7 @@ export default function AdminPage() {
             type="button"
             onClick={() => void startMaintenance()}
             disabled={adminJobBusy || maintenanceStarting}
-            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex w-fit items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex w-fit items-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Layers size={14} />
             {maintenanceStarting
@@ -576,13 +576,13 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-semibold text-foreground">Vue système réelle (backend)</p>
           <button
             onClick={() => void loadOverview(true)}
             disabled={refreshing}
-            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
           >
             <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />{" "}
             {refreshing ? "Actualisation..." : "Rafraîchir"}
@@ -594,7 +594,7 @@ export default function AdminPage() {
           </div>
         )}
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-border bg-muted/40 p-4">
+          <div className="border border-border bg-muted/40 p-4">
             <p className="mb-2 text-sm font-semibold text-foreground">Top sources en base</p>
             {loading ? (
               <div className="space-y-2">
@@ -613,7 +613,7 @@ export default function AdminPage() {
               </ul>
             )}
           </div>
-          <div className="rounded-xl border border-border bg-muted/40 p-4">
+          <div className="border border-border bg-muted/40 p-4">
             <p className="mb-2 text-sm font-semibold text-foreground">Qualité des données</p>
             {loading ? (
               <div className="space-y-2">
@@ -643,7 +643,7 @@ export default function AdminPage() {
         </div>
 
         <div className="mt-3 grid gap-3 lg:grid-cols-2">
-          <div className="rounded-xl border border-border bg-muted/40 p-4">
+          <div className="border border-border bg-muted/40 p-4">
             <p className="mb-1 text-sm font-semibold text-foreground">Répartition des sources</p>
             <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
               Toutes les entrées de <span className="font-mono text-muted-foreground">sources.json</span> avec leur
@@ -651,7 +651,7 @@ export default function AdminPage() {
               sont marquées « hors catalogue ».
             </p>
 
-            <div className="mb-5 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="mb-5 border border-border bg-muted/30 p-4">
               <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 Vue circulaire (ordre antihoraire · animation dans ce sens)
               </p>
@@ -693,7 +693,7 @@ export default function AdminPage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-border bg-muted/40 p-4">
+          <div className="border border-border bg-muted/40 p-4">
             <p className="mb-3 text-sm font-semibold text-foreground">Derniers articles ingérés</p>
             {loading ? (
               <div className="space-y-2">
@@ -719,7 +719,7 @@ export default function AdminPage() {
       </section>
 
       {/* ── Monitoring temps réel ────────────────────────────── */}
-      <section className="border border-border bg-card text-card-foreground mt-4 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mt-4 p-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Activity size={15} className="text-muted-foreground" />
@@ -731,7 +731,7 @@ export default function AdminPage() {
           <button
             onClick={() => void loadMonitoring(true)}
             disabled={monitoringRefreshing}
-            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed"
+            className="bg-primary text-primary-foreground hover:opacity-90 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed"
           >
             <RefreshCw size={12} className={monitoringRefreshing ? "animate-spin" : ""} />
             {monitoringRefreshing ? "…" : "Rafraîchir"}
@@ -741,14 +741,14 @@ export default function AdminPage() {
         {monitoringLoading ? (
           <div className="grid gap-3 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-24 animate-pulse rounded-xl bg-muted" />
+              <div key={n} className="h-24 animate-pulse bg-muted" />
             ))}
           </div>
         ) : monitoring ? (
           <div className="grid gap-3 md:grid-cols-3">
 
             {/* Circuit breaker */}
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <div className="border border-border bg-muted/40 p-4">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Circuit breaker Ollama
               </p>
@@ -777,7 +777,7 @@ export default function AdminPage() {
             </div>
 
             {/* Messages par canal */}
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <div className="border border-border bg-muted/40 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Messages reçus
@@ -813,7 +813,7 @@ export default function AdminPage() {
             </div>
 
             {/* Cache RAG */}
-            <div className="rounded-xl border border-border bg-muted/40 p-4">
+            <div className="border border-border bg-muted/40 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Cache RAG

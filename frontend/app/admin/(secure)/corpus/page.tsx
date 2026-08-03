@@ -168,7 +168,7 @@ export default function AdminCorpusPage() {
             value: data?.stats.catalog_sources ?? "—",
           },
         ].map((c) => (
-          <article key={c.label} className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+          <article key={c.label} className="border border-border bg-card text-card-foreground p-4">
             <div className="mb-2 flex items-center gap-2 text-muted-foreground">
               {c.icon}
               <p className="text-xs">{c.label}</p>
@@ -182,7 +182,7 @@ export default function AdminCorpusPage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Langues */}
-        <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+        <section className="border border-border bg-card text-card-foreground p-4">
           <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
             <Globe2 size={16} /> Par langue
           </h2>
@@ -193,13 +193,13 @@ export default function AdminCorpusPage() {
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-12 animate-pulse rounded-xl bg-muted/40" />
+                <div key={n} className="h-12 animate-pulse bg-muted/40" />
               ))}
             </div>
           ) : (
             <ul className="space-y-2">
               {(data?.languages ?? []).map((lang) => (
-                <li key={lang.code} className="rounded-xl border border-border bg-muted/30">
+                <li key={lang.code} className="border border-border bg-muted/30">
                   <button
                     type="button"
                     onClick={() => setOpenLang(openLang === lang.code ? null : lang.code)}
@@ -254,7 +254,7 @@ export default function AdminCorpusPage() {
         </section>
 
         {/* Catégories */}
-        <section className="border border-border bg-card text-card-foreground rounded-2xl p-4">
+        <section className="border border-border bg-card text-card-foreground p-4">
           <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
             <Tags size={16} /> Par catégorie
           </h2>
@@ -265,13 +265,13 @@ export default function AdminCorpusPage() {
           {loading ? (
             <div className="space-y-2">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-12 animate-pulse rounded-xl bg-muted/40" />
+                <div key={n} className="h-12 animate-pulse bg-muted/40" />
               ))}
             </div>
           ) : (
             <ul className="max-h-[32rem] space-y-2 overflow-y-auto pr-1">
               {(data?.categories ?? []).map((cat) => (
-                <li key={cat.name} className="rounded-xl border border-border bg-muted/30">
+                <li key={cat.name} className="border border-border bg-muted/30">
                   <button
                     type="button"
                     onClick={() => setOpenCat(openCat === cat.name ? null : cat.name)}
@@ -295,10 +295,10 @@ export default function AdminCorpusPage() {
       </div>
 
       {/* Qualité + sources restantes */}
-      <section className="border border-border bg-card text-card-foreground mt-5 rounded-2xl p-4">
+      <section className="border border-border bg-card text-card-foreground mt-5 p-4">
         <h2 className="mb-4 text-sm font-semibold text-foreground">Qualité & sources</h2>
         <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
+          <div className="border border-border bg-muted/40 p-4 text-sm">
             <p className="mb-2 font-medium text-foreground">Intégrité</p>
             <ul className="space-y-1 text-muted-foreground">
               <li className="flex justify-between">
@@ -315,7 +315,7 @@ export default function AdminCorpusPage() {
               </li>
             </ul>
           </div>
-          <div className="md:col-span-2 rounded-xl border border-border bg-muted/40 p-4">
+          <div className="md:col-span-2 border border-border bg-muted/40 p-4">
             <p className="mb-2 text-sm font-medium text-foreground">
               Toutes les sources (volume décroissant)
             </p>
