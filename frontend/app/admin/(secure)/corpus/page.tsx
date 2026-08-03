@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
-  BookOpen,
   ExternalLink,
   Globe2,
   Layers,

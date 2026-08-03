@@ -12,7 +12,6 @@ import {
   Play,
   RefreshCw,
   Server,
-  Shield,
   Tags,
   Zap,
 } from "lucide-react";
