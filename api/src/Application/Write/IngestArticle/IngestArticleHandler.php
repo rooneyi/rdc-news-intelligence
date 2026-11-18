@@ -44,7 +44,12 @@ final class IngestArticleHandler
             return ['status' => 'skipped', 'reason' => 'hash_exists'];
         }
 
-        $saved = $this->articles->save($article);
+        // Les vérifications ci-dessus donnent la raison ; l'insertion atomique garantit l'unicité
+        // même quand deux collectes tournent en même temps.
+        $saved = $this->articles->saveIfNew($article);
+        if (null === $saved) {
+            return ['status' => 'skipped', 'reason' => 'duplicate'];
+        }
         $alerts = 0;
 
         if ($command->indexInMl) {

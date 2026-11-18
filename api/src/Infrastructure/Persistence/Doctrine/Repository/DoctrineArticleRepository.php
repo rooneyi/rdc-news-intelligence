@@ -41,6 +41,41 @@ final class DoctrineArticleRepository implements ArticleRepository
         return $article;
     }
 
+    public function saveIfNew(Article $article): ?Article
+    {
+        $encode = static fn (array $codes): ?string => [] === $codes ? null : ','.implode(',', $codes).',';
+        $id = $this->em->getConnection()->fetchOne(
+            'INSERT INTO articles (title, content, source_id, link, hash, categories, image, published_at, created_at,
+                published_ts, lang, provinces, themes, sensitivity, enriched)
+             VALUES (:title, :content, :source, :link, :hash, :categories, :image, :publishedAt, :createdAt,
+                :publishedTs, :lang, :provinces, :themes, :sensitivity, false)
+             ON CONFLICT DO NOTHING
+             RETURNING id',
+            [
+                'title' => $article->title(),
+                'content' => $article->content(),
+                'source' => $article->sourceId(),
+                'link' => $article->link(),
+                'hash' => $article->hash()->value,
+                'categories' => [] === $article->categories() ? null : implode(',', $article->categories()),
+                'image' => $article->image(),
+                'publishedAt' => $article->publishedAt(),
+                'createdAt' => $article->createdAt()->format('Y-m-d H:i:s'),
+                'publishedTs' => $article->publishedAtDate()->format('Y-m-d H:i:s'),
+                'lang' => $article->lang(),
+                'provinces' => $encode($article->provinces()),
+                'themes' => $encode($article->themes()),
+                'sensitivity' => $article->sensitivity(),
+            ],
+        );
+        if (false === $id || null === $id) {
+            return null;
+        }
+        $article->assignId((int) $id);
+
+        return $article;
+    }
+
     public function updateContext(Article $article): void
     {
         if (null === $article->id()) {

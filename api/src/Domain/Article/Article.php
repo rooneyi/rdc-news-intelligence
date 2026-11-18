@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Article;
 
+use App\Domain\Shared\CanonicalUrl;
+
 use App\Domain\Rdc\RdcCatalog;
 
 final class Article
@@ -51,12 +53,14 @@ final class Article
             throw new \InvalidArgumentException('Titre et contenu obligatoires.');
         }
 
+        $link = null !== $link && '' !== trim($link) ? CanonicalUrl::normalize($link) : null;
+
         return new self(
             null,
             $title,
             $content,
             $sourceId !== null && '' !== trim($sourceId) ? trim($sourceId) : null,
-            $link !== null && '' !== trim($link) ? trim($link) : null,
+            $link,
             ArticleHash::fromContent($title, $content, $link),
             array_values(array_filter(array_map('strval', $categories))),
             $image,

@@ -8,6 +8,12 @@ interface ArticleRepository
 {
     public function save(Article $article): Article;
 
+    /**
+     * Insertion atomique : renvoie l'article enregistré, ou null s'il existait déjà
+     * (même lien canonique ou même empreinte). Sûr en cas de collectes concurrentes.
+     */
+    public function saveIfNew(Article $article): ?Article;
+
     /** Enregistre langue, provinces, thèmes et sensibilité calculés après coup. */
     public function updateContext(Article $article): void;
 
