@@ -21,6 +21,7 @@ services:
     App\Domain\Check\CheckStore: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCheckStore'
     App\Domain\Crawl\CrawlJobRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCrawlJobRepository'
     App\Domain\Source\SourceRepository: '@App\Infrastructure\Source\JsonSourceRepository'
+    App\Domain\Source\SourceRatingRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineSourceRatingRepository'
     App\Domain\Port\MlClientInterface: '@App\Infrastructure\Ml\HttpMlClient'
     App\Domain\Shared\Clock: '@App\Infrastructure\Shared\SystemClock'
     App\Domain\Veille\WatchRuleRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineWatchRuleRepository'

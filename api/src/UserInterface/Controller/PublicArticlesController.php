@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Controller;
 
+use App\Application\Trust\ConfidenceIndex;
 use App\Application\Veille\StoryMatcher;
 use App\Domain\Article\ArticleRepository;
 use App\Domain\Rdc\RdcCatalog;
+use App\Domain\Source\Credibility;
+use App\Domain\Source\SourceRatingRepository;
 use App\Domain\Source\SourceRepository;
 use App\Domain\Veille\VeilleReadModel;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -29,6 +32,8 @@ final class PublicArticlesController
         private readonly SourceRepository $sources,
         private readonly ArticleRepository $articles,
         private readonly StoryMatcher $stories,
+        private readonly SourceRatingRepository $ratings,
+        private readonly ConfidenceIndex $confidence,
     ) {
     }
 
@@ -47,8 +52,10 @@ final class PublicArticlesController
             ? rtrim(mb_substr($content, 0, self::PREVIEW_CHARS)).'…'
             : $content;
         $names = [];
+        $catalog = [];
         foreach ($this->sources->all() as $s) {
             $names[$s->id()] = $s->name();
+            $catalog[$s->id()] = $s;
         }
 
         return new JsonResponse([
@@ -61,10 +68,12 @@ final class PublicArticlesController
                     'kind' => $source->kind(),
                     'url' => $source->url(),
                     'authority' => $source->isAuthority(),
+                    'credibility' => $this->ratings->find($source->id())->toArray(),
                 ],
             ],
             'story' => array_map(static fn ($s) => $s['article']->toArray(160) + ['score' => $s['score']], $around['story']),
             'related' => array_map(static fn ($a) => $a->toArray(220), $around['related']),
+            'confidence' => $this->confidence->assess($around['sources'], $this->ratings->all(), $catalog),
             'corroboration' => [
                 'sources' => array_map(static fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id], $around['sources']),
                 'count' => count($around['sources']),
@@ -100,7 +109,9 @@ final class PublicArticlesController
             'total' => $result['total'],
             'page' => $page,
             'limit' => $limit,
-            'items' => array_map(static fn ($a) => $a->toArray(320), $result['items']),
+            'items' => array_map(fn ($a) => $a->toArray(320) + [
+                'sourceReliability' => null === $a->sourceId() ? 'unrated' : $this->ratings->find($a->sourceId())->reliability,
+            ], $result['items']),
         ], 200, ['Cache-Control' => 'public, max-age=60']);
     }
 
