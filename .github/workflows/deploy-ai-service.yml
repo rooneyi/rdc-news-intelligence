@@ -1,4 +1,4 @@
-name: AI Service (FastAPI)
+name: ML Service (FastAPI)
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   deploy-ai-service:
-    name: Deploy FastAPI AI Service to VPS
+    name: Deploy FastAPI ML Service to VPS
     runs-on: ubuntu-latest
 
     steps:
@@ -28,7 +28,7 @@ jobs:
       # ─────────────────────────────────────────────
       - name: Prepare deployment package
         run: |
-          cd repo/ai-service
+          cd repo/ml
           tar \
             --exclude='.git' \
             --exclude='__pycache__' \

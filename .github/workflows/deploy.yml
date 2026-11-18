@@ -16,10 +16,10 @@ on:
       service:
         description: 'Service to deploy'
         required: true
-        default: 'ai-service'
+        default: 'ml'
         type: choice
         options:
-          - ai-service
+          - ml
           - all
 
 # Evite les déploiements concurrents sur le même environnement
@@ -58,14 +58,14 @@ jobs:
           echo "📦 Version: $VERSION"
 
   # ─────────────────────────────────────────────
-  # Déploiement du service FastAPI (AI Service)
+  # Déploiement du service FastAPI (ML)
   # ─────────────────────────────────────────────
   deploy-ai-service:
-    name: AI Service
+    name: ML Service
     needs: versioning
     if: |
       github.event_name != 'workflow_dispatch' ||
-      inputs.service == 'ai-service' ||
+      inputs.service == 'ml' ||
       inputs.service == 'all'
     uses: ./.github/workflows/deploy-ai-service.yml
     with:

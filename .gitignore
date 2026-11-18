@@ -1,124 +1,63 @@
-# Secrets — ne JAMAIS committer ces fichiers
-ai-service/.env
-ai-service/.env_file
-ai-service/.env.*
+# Secrets
+.env
+.env.local
+.env.*.local
+api/.env.local
+ml/.env
+ml/.env_file
 frontend/.env
 frontend/.env.local
-frontend/.env*.local
+mobile/.env
 
-# Ignorer le dossier models_cache
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ENV/
+.pytest_cache/
+*.egg-info/
+
+# ML heavy / cache
+ml/models_cache/
+ml/data/
+ml/.cache/
+ml/.huggingface/
 models_cache/
-ai-service/models_cache/
-ai-service/.env/
-ai-service/models_cache/
+.cache/
+.huggingface/
+.ollama/
+ollama_models/
 *.pt
 *.bin
 *.onnx
 *.h5
-__pycache__/
-# Ignorer les dossiers de cache de modèles
-.cache/
-.huggingface/
-.ollama/
-ai-service/.cache/
-ai-service/.huggingface/
-ai-service/.ollama/
-# Ignorer les modèles téléchargés (HuggingFace, Ollama, etc.)
-ai-service/models/
-ai-service/app/models/
-ai-service/app/services/models/
-ollama_models/
-models/
-# Ignorer l'environnement virtuel Python
-.env/
-env/
-venv/
-ENV/
-__pycache__/
-
-# Ignorer les fichiers/dossiers du crawler
-ai-service/data/crawler/
-ai-service/data/**/*.jsonl
-ai-service/data/**/*.html
-ai-service/data/**/*.xml
-ai-service/data/**/*.csv
-ai-service/data/**/*.xlsx
-
-# Ignore all crawl data except the source file
-ai-service/data/crawler/*
-!ai-service/data/crawler/source.json
-
-# Fichiers de configuration sensibles
-ai-service/.env
-ai-service/.env_file
-# data lourde
-ai-service/data/
 *.jsonl
 
-# cache frontend
+# Node
+node_modules/
+frontend/dist/
+frontend/.output/
 frontend/tmp/
-*.sst
 .next/
-# Fichiers temporaires, logs, outputs
+*.sst
+
+# PHP / Symfony
+api/var/
+api/vendor/
+
+# Logs / OS
+.logs/
 *.log
 *.tmp
 *.bak
 *.swp
-*.sqlite3
-*.db
-
-# Fichiers système
 .DS_Store
 Thumbs.db
-.env
-./env
-.venv
-__pycache__
-*.pyc
-*.pyo
-*.pyd
 .idea/
+.vscode/
+*.db
+*.sqlite3
 
-*.jsonl
-
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-# Racine seulement (ne pas ignorer frontend/lib/)
-/lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info
-
-# PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.coverage
-*.py,coverage
-
-# Translations
+# Symfony dev secret (APP_SECRET)
+api/.env.dev
