@@ -1,0 +1,175 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Charte « éditoriale sobre » : fond blanc, encre quasi noire, un seul bleu d’action,
+ * gris neutres pour les métadonnées. Les couleurs ne servent qu’à porter une information
+ * (lien, état, sujet sensible), jamais à décorer.
+ */
+:root {
+  --ink: #0a0a0a;
+  --ink-body: #262626;
+  --ink-soft: #6b7280;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --paper: #f9fafb;
+  --paper-deep: #f3f4f6;
+  --brand: #0b6bdb;
+  --brand-hover: #0958b5;
+  --brand-soft: #e8f1fd;
+  --on-brand: #ffffff;
+  --ok-bg: #dcfce7;
+  --ok-ink: #15803d;
+  --warn-bg: #fef3c7;
+  --warn-ink: #92400e;
+  --danger-ink: #b42318;
+
+  /* Alias conservés pour les composants existants */
+  --forest: var(--brand);
+  --forest-mid: var(--brand-hover);
+  --river-mid: var(--brand);
+  --accent: var(--brand);
+  --surface: #ffffff;
+  --header-bg: rgba(255, 255, 255, 0.92);
+
+  --background: #ffffff;
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--paper-deep);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper-deep);
+  --muted-foreground: var(--ink-soft);
+  --accent-token: var(--paper-deep);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger-ink);
+  --destructive-foreground: var(--danger-ink);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--brand);
+  --radius: 0.5rem;
+}
+
+/* Thème sombre : mêmes rôles, valeurs choisies pour garder un contraste AA sur fond sombre. */
+:root.dark {
+  --ink: #f5f5f5;
+  --ink-body: #d4d4d4;
+  --ink-soft: #a3a3a3;
+  --line: #2a2a2a;
+  --line-strong: #3a3a3a;
+  --paper: #111111;
+  --paper-deep: #1f1f1f;
+  --brand: #4f9cf5;
+  --brand-hover: #74b1f8;
+  --brand-soft: #13263d;
+  --on-brand: #06121f;
+  --ok-bg: #0f2e1b;
+  --ok-ink: #4ade80;
+  --warn-bg: #3a2a07;
+  --warn-ink: #fbbf24;
+  --danger-ink: #f87171;
+  --surface: #0a0a0a;
+  --header-bg: rgba(10, 10, 10, 0.88);
+  --background: #0a0a0a;
+  --card: #0a0a0a;
+  --popover: #0a0a0a;
+  --primary-foreground: #0a0a0a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-token);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.display-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
+  font-weight: 500;
+}
+
+.rise-in {
+  animation: rise-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in {
+    animation: none;
+  }
+}
+
+@layer base {
+  a {
+    color: inherit;
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.dark mark {
+  background: #5c4a00;
+  color: #fff3b0;
+}

@@ -1,0 +1,55 @@
+import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
+import { AppLayout, Icons } from '#/components/site/AppLayout'
+import { clearAdminToken, getAdminToken } from '#/lib/api'
+
+export const Route = createFileRoute('/admin')({
+  beforeLoad: ({ location }) => {
+    // sessionStorage n'existe que dans le navigateur : pas de contrôle pendant le rendu serveur
+    if (typeof window === 'undefined') return
+    if (location.pathname === '/admin/login') return
+    if (!getAdminToken()) {
+      throw redirect({ to: '/admin/login' })
+    }
+  },
+  component: AdminLayout,
+})
+
+const PAGES = [
+  { to: '/admin', label: 'Vue d’ensemble', icon: Icons.home },
+  { to: '/admin/crawler', label: 'Crawler et sources', icon: Icons.spider },
+  { to: '/admin/corpus', label: 'Corpus', icon: Icons.db },
+  { to: '/admin/alerts', label: 'Alertes', icon: Icons.bell },
+] as const
+
+function AdminLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, '') || '/'
+  const navigate = useNavigate()
+  if (pathname === '/admin/login') return <Outlet />
+  const current = PAGES.find((p) => p.to === pathname) ?? PAGES[0]
+  return (
+    <AppLayout
+      product="Administration"
+      breadcrumb={['Administration', current.label]}
+      sections={[
+        { title: 'Pilotage', items: PAGES.map((p) => ({ label: p.label, icon: p.icon, to: p.to, active: p.to === pathname })) },
+        {
+          title: 'Liens',
+          items: [
+            { label: 'Espace veille', icon: Icons.map, to: '/veille' },
+            { label: 'Site public', icon: Icons.globe, to: '/' },
+            {
+              label: 'Se déconnecter',
+              icon: Icons.out,
+              onClick: () => {
+                clearAdminToken()
+                void navigate({ to: '/admin/login' })
+              },
+            },
+          ],
+        },
+      ]}
+    >
+      <Outlet />
+    </AppLayout>
+  )
+}

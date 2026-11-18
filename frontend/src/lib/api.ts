@@ -1,0 +1,256 @@
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ||
+  'http://127.0.0.1:8080'
+
+const ADMIN_TOKEN_KEY = 'rdc_admin_token'
+
+export function getApiBase(): string {
+  return API_BASE
+}
+
+export function getAdminToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null
+  return sessionStorage.getItem(ADMIN_TOKEN_KEY)
+}
+
+export function setAdminToken(token: string): void {
+  sessionStorage.setItem(ADMIN_TOKEN_KEY, token)
+}
+
+export function clearAdminToken(): void {
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY)
+}
+
+async function readError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => ({}))
+  const data = body as { error?: string; detail?: string; message?: string }
+  return data.error || data.detail || data.message || `Erreur ${res.status}`
+}
+
+export async function apiGet<T>(path: string, opts?: { admin?: boolean }): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (opts?.admin) {
+    const token = getAdminToken()
+    if (!token) throw new Error('Session admin manquante')
+    headers.Authorization = `Bearer ${token}`
+  }
+  const res = await fetch(`${API_BASE}${path}`, { headers, cache: 'no-store' })
+  if (!res.ok) throw new Error(await readError(res))
+  return res.json() as Promise<T>
+}
+
+export async function apiPostJson<T>(
+  path: string,
+  body: unknown,
+  opts?: { admin?: boolean },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  }
+  if (opts?.admin) {
+    const token = getAdminToken()
+    if (!token) throw new Error('Session admin manquante')
+    headers.Authorization = `Bearer ${token}`
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await readError(res))
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  if (!text) return undefined as T
+  return JSON.parse(text) as T
+}
+
+/* ---------- Veille ---------- */
+
+const VEILLE_TOKEN_KEY = 'rdc_veille_token'
+
+/** Jeton client de veille ; à défaut, le jeton administrateur de la session. */
+export function getVeilleToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null
+  return sessionStorage.getItem(VEILLE_TOKEN_KEY) || getAdminToken()
+}
+
+export function setVeilleToken(token: string): void {
+  sessionStorage.setItem(VEILLE_TOKEN_KEY, token)
+}
+
+export function clearVeilleToken(): void {
+  sessionStorage.removeItem(VEILLE_TOKEN_KEY)
+}
+
+export async function veilleGet<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
+  const token = getVeilleToken()
+  if (!token) throw new Error('Jeton de veille manquant')
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (v !== undefined && v !== '') qs.set(k, String(v))
+  }
+  const url = `${API_BASE}${path}${qs.toString() ? `?${qs}` : ''}`
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  })
+  if (res.status === 401) throw new Error('Jeton de veille invalide ou expiré')
+  if (!res.ok) throw new Error(await readError(res))
+  return res.json() as Promise<T>
+}
+
+export async function apiDelete(path: string, opts?: { admin?: boolean }): Promise<void> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (opts?.admin) {
+    const token = getAdminToken()
+    if (!token) throw new Error('Session admin manquante')
+    headers.Authorization = `Bearer ${token}`
+  }
+  const res = await fetch(`${API_BASE}${path}`, { method: 'DELETE', headers })
+  if (!res.ok && res.status !== 204) throw new Error(await readError(res))
+}
+
+export type Province = { code: string; name: string; capital: string; region: string }
+export type Theme = { code: string; label: string; sensitivity: 'normal' | 'high' }
+export type Meta = {
+  provinces: Province[]
+  themes: Theme[]
+  langs: Array<{ code: string; name: string }>
+  sources: Array<{ id: string; name: string; kind: string; lang: string; coverage: string | string[] }>
+}
+
+let metaCache: Promise<Meta> | null = null
+export function getMeta(): Promise<Meta> {
+  if (!metaCache) {
+    metaCache = fetch(`${API_BASE}/api/v1/meta`, { headers: { Accept: 'application/json' } }).then(async (r) => {
+      if (!r.ok) {
+        metaCache = null
+        throw new Error(await readError(r))
+      }
+      return r.json() as Promise<Meta>
+    })
+  }
+  return metaCache
+}
+
+export type VeilleArticle = {
+  id: number
+  title: string
+  excerpt: string
+  sourceId: string | null
+  url: string | null
+  image: string | null
+  publishedAt: string | null
+  collectedAt: string
+  lang: string | null
+  provinces: string[]
+  themes: string[]
+  sensitivity: 'normal' | 'high'
+}
+
+export type ProvinceStat = {
+  code: string
+  name: string
+  capital: string
+  region: string
+  total: number
+  high: number
+  previous: number
+  delta: number
+  themes: Record<string, number>
+  topTheme: string | null
+}
+
+/* ---------- Corpus public ---------- */
+
+export type PublicStats = {
+  articles: number
+  sources: number
+  provinces: number
+  provincesCoveredThisWeek: number
+  langs: number
+}
+
+export type Facets = {
+  provinces: Array<{ code: string; label: string; count: number }>
+  themes: Array<{ code: string; label: string; count: number }>
+  langs: Array<{ code: string; label: string; count: number }>
+  sources: Array<{ code: string; label: string; count: number }>
+}
+
+export type ArticleQuery = {
+  province?: string
+  theme?: string
+  lang?: string
+  source?: string
+  q?: string
+  days?: number
+  page?: number
+  limit?: number
+  sort?: 'date' | 'pertinence'
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const s = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 0) s.set(k, String(v))
+  }
+  const out = s.toString()
+  return out ? `?${out}` : ''
+}
+
+export function getPublicStats(): Promise<PublicStats> {
+  return apiGet<PublicStats>('/api/v1/stats')
+}
+
+export function getArticles(query: ArticleQuery): Promise<{ total: number; page: number; limit: number; items: VeilleArticle[] }> {
+  return apiGet(`/api/v1/articles${qs(query)}`)
+}
+
+export function getFacets(days?: number): Promise<Facets> {
+  return apiGet<Facets>(`/api/v1/articles/facets${qs({ days })}`)
+}
+
+export type AdminSource = {
+  id: string
+  name: string
+  type: string
+  url: string
+  feedUrl: string | null
+  lang: string
+  kind: string
+  coverage: string | string[]
+  enabled: boolean
+  articles: number
+  articlesThisWeek: number
+  lastCollectedAt: string | null
+  lastPublishedAt: string | null
+}
+
+export type SourceTest = {
+  sourceId: string
+  status: 'ok' | 'faible' | 'echec'
+  mode: string
+  articles: number
+  withDate: number
+  avgChars: number
+  ms: number
+  samples: Array<{ title: string; url: string; publishedAt: string | null }>
+  error: string | null
+}
+
+export type ArticleDetail = {
+  article: VeilleArticle & {
+    preview: string
+    truncated: boolean
+    source: null | { id: string; name: string; kind: string; url: string; authority: boolean }
+  }
+  story: Array<VeilleArticle & { score: number }>
+  related: VeilleArticle[]
+  corroboration: { sources: Array<{ id: string; name: string }>; count: number; level: 'unique' | 'partiel' | 'large' }
+}
+
+export function getArticle(id: number): Promise<ArticleDetail> {
+  return apiGet<ArticleDetail>(`/api/v1/articles/${id}`)
+}
