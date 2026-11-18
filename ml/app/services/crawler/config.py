@@ -22,6 +22,10 @@ elif _env.exists():
     load_dotenv(dotenv_path=_env, override=True)
 
 
+def _env_bool(name: str, default: str = "false") -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass
 class HttpSettings:
     timeout_seconds: float = float(os.getenv("CRAWLER_TIMEOUT_SECONDS", 20))
@@ -32,6 +36,8 @@ class HttpSettings:
     respect_retry_after: bool = os.getenv("CRAWLER_RESPECT_RETRY_AFTER", "true").lower() == "true"
     follow_redirects: bool = os.getenv("CRAWLER_FOLLOW_REDIRECTS", "true").lower() == "true"
     user_agent: str = os.getenv("CRAWLER_USER_AGENT", "RDCNewsCrawler/1.0")
+    # Ne pas brûler des minutes sur project-syndicate etc.
+    skip_on_429: bool = field(default_factory=lambda: _env_bool("CRAWLER_SKIP_ON_429", "true"))
 
 
 @dataclass
@@ -40,6 +46,9 @@ class CrawlerSettings:
     backend_endpoint: str | None = os.getenv("CRAWLER_BACKEND_ENDPOINT") or os.getenv("BACKEND_ENDPOINT") or None
     backend_token: str | None = os.getenv("CRAWLER_BACKEND_TOKEN") or os.getenv("BACKEND_TOKEN") or None
     http: HttpSettings = field(default_factory=HttpSettings)
+    fetch_workers: int = int(os.getenv("CRAWL_FETCH_WORKERS", "3"))
+    batch_size: int = int(os.getenv("CRAWL_BATCH_SIZE", "20"))
+    dedupe_against_db: bool = field(default_factory=lambda: _env_bool("CRAWL_DEDUPE_DB", "true"))
 
 
 def load_crawler_settings() -> CrawlerSettings:

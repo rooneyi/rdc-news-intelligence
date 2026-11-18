@@ -56,7 +56,7 @@ class Story(BaseModel):
 class RAGRequest(BaseModel):
     """Requête pour le système RAG"""
     query: str
-    top_k: Optional[int] = 5
+    top_k: Optional[int] = 3
     min_score: Optional[float] = 0.0  # seuil de similarité (0-1)
     channel: Optional[str] = "web"  # 'web', 'telegram', 'whatsapp', etc. — indique la source
 

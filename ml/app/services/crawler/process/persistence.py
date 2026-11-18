@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Optional
-import logging
 
 import httpx
 
@@ -28,32 +28,43 @@ class JsonlPersistor:
 
 
 class BackendForwarder:
-    """Forward crawled articles to an HTTP backend if configured."""
+    """Forward crawled articles to an HTTP backend if configured (batch)."""
 
     def __init__(self, settings: CrawlerSettings):
         self.endpoint = settings.backend_endpoint
-        # Token intentionally ignored: backend FastAPI routes are open for crawler
         self.enabled = bool(self.endpoint)
-        self._client = httpx.Client(timeout=20) if self.enabled else None
+        self.batch_size = max(1, int(settings.batch_size or 20))
+        self._client = httpx.Client(timeout=60) if self.enabled else None
+        self._buffer: list[dict] = []
         if not self.enabled:
             logger.info("Backend forwarding disabled: set CRAWLER_BACKEND_ENDPOINT to push to API")
 
     def forward(self, article: Article) -> Optional[httpx.Response]:
         if not self.enabled:
             return None
+        self._buffer.append(article.to_backend_payload())
+        if len(self._buffer) >= self.batch_size:
+            return self.flush()
+        return None
+
+    def flush(self) -> Optional[httpx.Response]:
+        if not self.enabled or not self._buffer or not self._client:
+            self._buffer = []
+            return None
+        payload = list(self._buffer)
+        self._buffer = []
         headers = {"Content-Type": "application/json"}
-        # No Authorization header: backend does not require a token for crawler routes
-        resp = self._client.post(
-            f"{self.endpoint.rstrip('/')}/crawler/articles",
-            json=article.to_backend_payload(),
-            headers=headers,
-            timeout=20,
-        )
+        url = f"{self.endpoint.rstrip('/')}/crawler/articles/batch"
+        try:
+            resp = self._client.post(url, json=payload, headers=headers, timeout=60)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Batch ingest échoué (%s articles): %s", len(payload), exc)
+            return None
         if resp.status_code >= 400:
             logger.warning(
-                "Ingest crawler refusé ou erreur HTTP %s — article non en BDD (url=%.120s) corps=%.200s",
+                "Batch ingest HTTP %s — %s articles corps=%.200s",
                 resp.status_code,
-                article.link,
+                len(payload),
                 (resp.text or "").replace("\n", " "),
             )
         else:
@@ -61,13 +72,15 @@ class BackendForwarder:
                 data = resp.json()
             except ValueError:
                 data = {}
-            if isinstance(data, dict) and data.get("status") == "skipped":
-                logger.debug(
-                    "Ingest crawler ignoré (doublon) url=%.120s",
-                    article.link,
-                )
+            logger.info(
+                "Batch ingest OK — %s articles (saved=%s skipped=%s)",
+                len(payload),
+                data.get("saved"),
+                data.get("skipped"),
+            )
         return resp
 
     def close(self):
+        self.flush()
         if self._client:
             self._client.close()

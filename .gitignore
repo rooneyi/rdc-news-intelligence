@@ -61,3 +61,8 @@ Thumbs.db
 
 # Symfony dev secret (APP_SECRET)
 api/.env.dev
+
+# Fichiers de verrou Office
+~$*
+# Scripts de déploiement locaux (peuvent contenir des secrets)
+_deploy*.py

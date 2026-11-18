@@ -199,7 +199,7 @@ async def rag_from_image(file: UploadFile = File(...)):
     if not text:
         raise HTTPException(status_code=400, detail="Impossible d'extraire du texte depuis cette image.")
 
-    result = rag_service.generate_answer_stream(text, top_k=5)
+    result = rag_service.generate_answer_stream(text, top_k=3)
     summary = ""
     sources: list = []
     async for chunk in result:

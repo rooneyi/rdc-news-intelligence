@@ -99,6 +99,7 @@ class LLMService:
         
         format_instruction = f"""Réponds pour le canal « {channel} », de façon claire et concise, en français sauf consigne contraire plus bas.
 Structure : ÉLÉMENTS RAPPORTÉS, POINTS À NUANCER, puis À RETENIR.
+Règle sources : {len(articles)} article(s) fourni(s). Un seul article pertinent suffit pour répondre et le citer : ne demande pas de confirmation par d’autres médias, indique simplement « source unique ».
 Explique les désaccords et les informations manquantes. Cite les articles par leur numéro [1], [2], etc.
 N’attribue pas de note ni de verdict automatique."""
 
