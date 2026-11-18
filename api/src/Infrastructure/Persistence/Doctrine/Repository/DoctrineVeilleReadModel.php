@@ -27,6 +27,7 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         int $limit,
         int $offset,
         string $sort = 'date',
+        ?string $tone = null,
     ): array {
         $where = [];
         $params = [];
@@ -49,6 +50,10 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         if (null !== $sourceId && '' !== $sourceId) {
             $where[] = 'a.source_id = :src';
             $params['src'] = $sourceId;
+        }
+        if (null !== $tone && isset(\App\Domain\Article\Article::TONES[$tone])) {
+            $where[] = 'a.tone = :tone';
+            $params['tone'] = $tone;
         }
         if (null !== $since) {
             $where[] = 'COALESCE(a.published_ts, a.created_at) >= :since';
@@ -172,6 +177,24 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         $row = $this->em->getConnection()->fetchAssociative($sql, $params) ?: [];
 
         return array_map('intval', array_intersect_key($row, RdcCatalog::THEMES)) + array_fill_keys(array_keys(RdcCatalog::THEMES), 0);
+    }
+
+    public function toneCounts(\DateTimeImmutable $since, ?string $province = null): array
+    {
+        $sql = 'SELECT tone, COUNT(*) AS n FROM articles WHERE tone IS NOT NULL AND COALESCE(published_ts, created_at) >= :since';
+        $params = ['since' => $since->format('Y-m-d H:i:s')];
+        if (null !== $province) {
+            $sql .= ' AND provinces LIKE :p';
+            $params['p'] = '%,'.$province.',%';
+        }
+        $out = array_fill_keys(array_keys(\App\Domain\Article\Article::TONES), 0);
+        foreach ($this->em->getConnection()->fetchAllAssociative($sql.' GROUP BY tone', $params) as $r) {
+            if (isset($out[$r['tone']])) {
+                $out[$r['tone']] = (int) $r['n'];
+            }
+        }
+
+        return $out;
     }
 
     public function langCounts(\DateTimeImmutable $since): array

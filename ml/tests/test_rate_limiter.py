@@ -20,19 +20,19 @@ async def test_first_request_not_limited():
 
 @pytest.mark.asyncio
 async def test_exceeds_limit_returns_true():
-    with patch("app.services.rate_limiter._redis") as mock_redis:
-        with patch.dict(os.environ, {"RATE_LIMIT_MAX_REQUESTS": "5"}):
-            mock_pipe = AsyncMock()
-            mock_pipe.execute = AsyncMock(return_value=[11, True])  # count=11 > 5
+    import importlib
+    import app.services.rate_limiter as rl
+
+    # Recharger d'abord (la limite est lue à l'import), puis remplacer le client Redis du module rechargé.
+    with patch.dict(os.environ, {"RATE_LIMIT_MAX_REQUESTS": "5"}):
+        importlib.reload(rl)
+        mock_pipe = AsyncMock()
+        mock_pipe.execute = AsyncMock(return_value=[11, True])  # count=11 > 5
+        with patch.object(rl, "_redis") as mock_redis:
             mock_redis.pipeline = MagicMock(return_value=mock_pipe)
-
-            import importlib
-            import app.services.rate_limiter as rl
-            importlib.reload(rl)
-
             result = await rl.is_rate_limited("user123", "whatsapp")
             assert result is True
-            importlib.reload(rl)
+    importlib.reload(rl)
 
 
 @pytest.mark.asyncio

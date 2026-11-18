@@ -103,6 +103,8 @@ final class DoctrineArticleRepository implements ArticleRepository
         $entity->setProvinces($article->provinces());
         $entity->setThemes($article->themes());
         $entity->setSensitivity($article->sensitivity());
+        $entity->setTone($article->tone());
+        $entity->setToneScore($article->toneScore());
     }
 
     public function findByHash(ArticleHash $hash): ?Article
@@ -165,6 +167,8 @@ final class DoctrineArticleRepository implements ArticleRepository
             $entity->getProvinces(),
             $entity->getThemes(),
             $entity->getSensitivity(),
+            $entity->getTone(),
+            $entity->getToneScore(),
         );
 
         return $article;

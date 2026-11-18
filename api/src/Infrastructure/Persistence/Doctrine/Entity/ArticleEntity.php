@@ -13,6 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'articles_hash_uidx', columns: ['hash'])]
 #[ORM\Index(name: 'articles_published_ts_idx', columns: ['published_ts'])]
 #[ORM\Index(name: 'articles_lang_idx', columns: ['lang'])]
+#[ORM\Index(name: 'articles_tone_idx', columns: ['tone'])]
 class ArticleEntity
 {
     #[ORM\Id]
@@ -65,6 +66,12 @@ class ArticleEntity
 
     #[ORM\Column(length: 16, options: ['default' => 'normal'])]
     private string $sensitivity = 'normal';
+
+    #[ORM\Column(length: 8, nullable: true)]
+    private ?string $tone = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?float $toneScore = null;
 
     #[ORM\Column(options: ['default' => false])]
     private bool $enriched = false;
@@ -223,6 +230,26 @@ class ArticleEntity
     public function setSensitivity(string $sensitivity): void
     {
         $this->sensitivity = $sensitivity;
+    }
+
+    public function getTone(): ?string
+    {
+        return $this->tone;
+    }
+
+    public function setTone(?string $tone): void
+    {
+        $this->tone = $tone;
+    }
+
+    public function getToneScore(): ?float
+    {
+        return $this->toneScore;
+    }
+
+    public function setToneScore(?float $toneScore): void
+    {
+        $this->toneScore = $toneScore;
     }
 
     public function isEnriched(): bool

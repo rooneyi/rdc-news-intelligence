@@ -10,6 +10,9 @@ use App\Domain\Rdc\RdcCatalog;
 
 final class Article
 {
+    /** Ton du texte (lexique du service ML) : il ne mesure ni la vérité ni la gravité des faits. */
+    public const TONES = ['negative' => 'Négatif', 'neutral' => 'Neutre', 'positive' => 'Positif'];
+
     /**
      * @param list<string> $categories
      */
@@ -30,6 +33,8 @@ final class Article
         /** @var list<string> */
         private array $themes = [],
         private string $sensitivity = 'normal',
+        private ?string $tone = null,
+        private ?float $toneScore = null,
     ) {
     }
 
@@ -83,6 +88,12 @@ final class Article
         $this->provinces = RdcCatalog::provinces($context['provinces'] ?? []);
         $this->themes = RdcCatalog::themes($context['themes'] ?? []);
         $this->sensitivity = 'high' === ($context['sensitivity'] ?? null) ? 'high' : 'normal';
+        if (isset($context['tone']) && isset(self::TONES[$context['tone']])) {
+            $this->tone = $context['tone'];
+            $this->toneScore = isset($context['tone_score']) && is_numeric($context['tone_score'])
+                ? max(-1.0, min(1.0, (float) $context['tone_score']))
+                : null;
+        }
     }
 
     public function lang(): ?string
@@ -100,6 +111,17 @@ final class Article
     public function themes(): array
     {
         return $this->themes;
+    }
+
+    /** negative | neutral | positive, null tant que l'article n'est pas enrichi. */
+    public function tone(): ?string
+    {
+        return $this->tone;
+    }
+
+    public function toneScore(): ?float
+    {
+        return $this->toneScore;
     }
 
     public function sensitivity(): string
@@ -136,6 +158,8 @@ final class Article
             'provinces' => $this->provinces,
             'themes' => $this->themes,
             'sensitivity' => $this->sensitivity,
+            'tone' => $this->tone,
+            'toneScore' => $this->toneScore,
         ];
     }
 

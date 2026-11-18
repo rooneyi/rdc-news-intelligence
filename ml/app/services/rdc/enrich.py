@@ -1,7 +1,7 @@
 """Enrichissement « contexte RDC » d'un article ou d'une question.
 
 Sortie stable (JSON) consommée par Symfony (colonnes ``lang``, ``provinces``, ``themes``,
-``sensitivity``), par ChromaDB (métadonnées filtrables) et par le RAG (consignes de prompt,
+``sensitivity``, ``tone``), par ChromaDB (métadonnées filtrables) et par le RAG (consignes de prompt,
 avertissements, expansion de requête).
 """
 
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from app.services.rdc.geo import PROVINCE_BY_CODE, detect_places
 from app.services.rdc.lang import LANG_NAMES, detect_language
 from app.services.rdc.themes import detect_themes
+from app.services.rdc.tone import detect_tone
 
 # Langues dans lesquelles le modèle répond directement. Pour les autres, la réponse est
 # en français avec une phrase d'explication (le modèle n'est pas validé en lingala,
@@ -31,6 +32,7 @@ class RdcContext:
     prompt_rules: list[str]
     answer_lang: str
     search_text: str
+    tone: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -46,6 +48,8 @@ class RdcContext:
             "theme_labels": self.themes["theme_labels"],
             "sensitivity": self.themes["sensitivity"],
             "notices": self.notices,
+            "tone": (self.tone or {}).get("tone", "neutral"),
+            "tone_score": (self.tone or {}).get("score", 0.0),
         }
 
 
@@ -66,6 +70,7 @@ def enrich_text(title: str, content: str = "", *, is_query: bool = False) -> Rdc
         prompt_rules=themes_match.prompt_rules(),
         answer_lang=answer_lang,
         search_text=search_text,
+        tone=detect_tone(text).to_dict(),
     )
 
 

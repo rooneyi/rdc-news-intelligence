@@ -25,6 +25,7 @@ interface VeilleReadModel
         int $limit,
         int $offset,
         string $sort = 'date',
+        ?string $tone = null,
     ): array;
 
     /**
@@ -46,6 +47,13 @@ interface VeilleReadModel
 
     /** @return array<string, int> */
     public function langCounts(\DateTimeImmutable $since): array;
+
+    /**
+     * Articles enrichis par ton sur la période (negative, neutral, positive).
+     *
+     * @return array<string, int>
+     */
+    public function toneCounts(\DateTimeImmutable $since, ?string $province = null): array;
 
     /** @return list<Article> */
     public function unenriched(int $limit): array;

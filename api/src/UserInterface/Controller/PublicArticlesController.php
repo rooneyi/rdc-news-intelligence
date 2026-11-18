@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Controller;
 
 use App\Application\Trust\ConfidenceIndex;
+use App\Domain\Article\Article;
 use App\Application\Veille\StoryMatcher;
 use App\Domain\Article\ArticleRepository;
 use App\Domain\Rdc\RdcCatalog;
@@ -103,6 +104,7 @@ final class PublicArticlesController
             $limit,
             ($page - 1) * $limit,
             'pertinence' === $request->query->get('sort') ? 'pertinence' : 'date',
+            isset(Article::TONES[$tone = (string) $request->query->get('tone', '')]) ? $tone : null,
         );
 
         return new JsonResponse([
@@ -147,6 +149,11 @@ final class PublicArticlesController
                 array_values($langs),
             ),
             'sources' => $sources,
+            'tones' => array_map(
+                static fn (string $code, int $n) => ['code' => $code, 'label' => Article::TONES[$code], 'count' => $n],
+                array_keys($tones = $this->read->toneCounts($since)),
+                array_values($tones),
+            ),
         ], 200, ['Cache-Control' => 'public, max-age=300']);
     }
 
