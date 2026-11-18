@@ -51,6 +51,18 @@ final class ApiTest extends DatabaseTestCase
         self::assertSame('trusted', $this->db->fetchOne("SELECT reliability FROM source_ratings WHERE source_id = 'radiookapi'"));
     }
 
+    public function testAdminActivityFillsEveryDay(): void
+    {
+        $this->insertArticle(['title' => 'Goma : reprise des cours']);
+
+        $response = $this->request('GET', '/api/v1/admin/activity?days=14', ['Authorization' => 'Bearer '.self::ADMIN]);
+        $data = json_decode((string) $response->getContent(), true);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertCount(14, $data['publications']);
+        self::assertSame(1, $data['totals']['articlesPeriod']);
+    }
+
     public function testRssFeedIsValidXml(): void
     {
         $this->insertArticle(['title' => 'Bukavu : marché rouvert', 'provinces' => ',SK,', 'link' => 'https://a.cd/x']);
