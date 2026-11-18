@@ -131,7 +131,8 @@ export function AppLayout({
             type="button"
             onClick={toggle}
             className="-ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-[var(--muted)]"
-            aria-label={collapsed ? 'Afficher la barre latérale' : 'Masquer la barre latérale'}
+            aria-label="Afficher ou masquer la navigation"
+            aria-expanded={open || !collapsed}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
               <rect x="3" y="4" width="18" height="16" rx="2" />
