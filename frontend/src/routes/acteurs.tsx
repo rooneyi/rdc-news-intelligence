@@ -54,15 +54,8 @@ function ActeursPage() {
   }, [data])
 
   return (
-    <AppShell bare>
-      <div className="border-b border-[var(--line)]">
-        <ol className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-[15px] text-[var(--ink-soft)]" aria-label="Fil d’Ariane">
-          <li><Link to="/" className="no-underline hover:text-[var(--ink)]">RDC News Intelligence</Link></li>
-          <li aria-hidden>›</li>
-          <li className="text-[var(--ink)]">Acteurs</li>
-        </ol>
-      </div>
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[230px_minmax(0,1fr)]">
+    <AppShell breadcrumb={['RDC News Intelligence', 'Acteurs']}>
+      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside>
           <nav aria-label="Filtres des acteurs" className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1">
             <FacetGroup title="Période" options={PERIODS} selected={String(days)} onSelect={(c) => set({ days: c ? Number(c) : undefined })} />

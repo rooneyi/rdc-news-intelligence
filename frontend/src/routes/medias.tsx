@@ -41,7 +41,7 @@ function MediasPage() {
   const rated = (items ?? []).filter((s) => s.credibility.reliability !== 'unrated').length
 
   return (
-    <AppShell breadcrumb={['Médias']}>
+    <AppShell breadcrumb={['RDC News Intelligence', 'Médias et crédibilité']}>
       <div className="flex max-w-5xl flex-col gap-8">
         <header className="max-w-[72ch]">
           <h1 className="text-2xl font-semibold tracking-tight">Médias et crédibilité</h1>
@@ -68,7 +68,7 @@ function MediasPage() {
               <tr className="border-b border-[var(--line)] text-left text-[var(--ink-soft)]">
                 <th className="px-4 py-2.5 font-medium">Média</th>
                 <th className="px-3 py-2.5 font-medium">Couverture</th>
-                <th className="px-3 py-2.5 text-right font-medium">30 jours</th>
+                <th className="whitespace-nowrap px-3 py-2.5 text-right font-medium">30 jours</th>
                 <th className="px-3 py-2.5 font-medium">Fiabilité</th>
                 <th className="px-3 py-2.5 font-medium">Orientation</th>
                 <th className="px-4 py-2.5 font-medium">Transparence</th>
@@ -84,7 +84,7 @@ function MediasPage() {
                   <td className="px-3 py-3 text-[var(--ink-soft)]">{s.coverage.length ? s.coverage.map((c) => c.name).join(', ') : 'Nationale'}</td>
                   <td className="px-3 py-3 text-right tabular-nums">{s.articles30d}</td>
                   <td className="px-3 py-3">
-                    <span className={`rounded px-2 py-0.5 text-xs ${RELIABILITY[s.credibility.reliability].tone}`}>{RELIABILITY[s.credibility.reliability].label}</span>
+                    <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs ${RELIABILITY[s.credibility.reliability].tone}`}>{RELIABILITY[s.credibility.reliability].label}</span>
                   </td>
                   <td className="px-3 py-3 text-[var(--ink-soft)]">{s.credibility.bias === 'unrated' ? '—' : s.credibility.biasLabel}</td>
                   <td className="px-4 py-3 text-[var(--ink-soft)]">{s.credibility.transparency === 'unrated' ? '—' : s.credibility.transparencyLabel}</td>

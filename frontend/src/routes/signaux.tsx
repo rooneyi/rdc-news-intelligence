@@ -35,16 +35,9 @@ function SignauxPage() {
   const weak = (blind?.provinces ?? []).filter((p) => p.status !== 'couverte')
 
   return (
-    <AppShell bare>
-      <div className="border-b border-[var(--line)]">
-        <ol className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-[15px] text-[var(--ink-soft)]" aria-label="Fil d’Ariane">
-          <li><Link to="/" className="no-underline hover:text-[var(--ink)]">RDC News Intelligence</Link></li>
-          <li aria-hidden>›</li>
-          <li className="text-[var(--ink)]">Signaux</li>
-        </ol>
-      </div>
+    <AppShell breadcrumb={['RDC News Intelligence', 'Signaux']}>
 
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           <nav aria-label="Sur cette page" className="sticky top-24 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm">
             <p className="font-semibold">Sur cette page</p>

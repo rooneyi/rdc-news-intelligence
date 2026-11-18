@@ -134,23 +134,7 @@ function ArticlePage() {
     { href: '#theme', label: `Même thème${data ? ` · ${data.related.length}` : ''}` },
   ]
 
-  return (
-    <AppShell bare>
-      {/* Fil d’Ariane et actions */}
-      <div className="border-b border-[var(--line)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
-          <ol className="flex min-w-0 items-center gap-2 text-[15px] text-[var(--ink-soft)]" aria-label="Fil d’Ariane">
-            <li className="hidden sm:block">
-              <Link to="/" className="no-underline hover:text-[var(--ink)]">RDC News Intelligence</Link>
-            </li>
-            <li aria-hidden className="hidden sm:block">›</li>
-            <li>
-              <Link to="/articles" className="no-underline hover:text-[var(--ink)]">Articles</Link>
-            </li>
-            <li aria-hidden>›</li>
-            <li className="truncate text-[var(--ink)]">{a?.provinces[0] ? provinceNames[a.provinces[0]] ?? 'Article' : 'Article'}</li>
-          </ol>
-          {a ? (
+  const headerActions = a ? (
             <div className="relative flex shrink-0 items-center gap-2">
               <span className="rounded-md border border-[var(--line)]"><SaveButton article={a} /></span>
               <IconButton label="Créer une alerte" onClick={() => setAlertOpen((v) => !v)} d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4a2 2 0 0 0 4 0M19 3v4m2-2h-4" />
@@ -173,11 +157,19 @@ function ArticlePage() {
                 </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      </div>
+          ) : null
 
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-8 lg:grid-cols-[230px_minmax(0,1fr)]">
+  return (
+    <AppShell
+      breadcrumb={[
+        { label: 'Articles', to: '/articles' },
+        a?.provinces[0] ? { label: provinceNames[a.provinces[0]] ?? 'Article', to: '/articles', search: { province: a.provinces[0] } } : 'Article',
+        ...(a?.provinces[0] ? ['Article'] : []),
+      ]}
+      actions={headerActions}
+    >
+
+      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           <nav aria-label="Autour de l’article" className="sticky top-24 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4">
             <p className="flex items-center gap-2 text-sm font-semibold">
@@ -283,7 +275,7 @@ function ArticlePage() {
                             {s.authority ? <span className="ml-2 text-xs text-[var(--ink-soft)]">institution</span> : null}
                           </td>
                           <td className="py-2.5">
-                            <span className={`rounded px-2 py-0.5 text-xs ${RELIABILITY[s.reliability].tone}`}>{RELIABILITY[s.reliability].label}</span>
+                            <span className={`whitespace-nowrap rounded px-2 py-0.5 text-xs ${RELIABILITY[s.reliability].tone}`}>{RELIABILITY[s.reliability].label}</span>
                           </td>
                         </tr>
                       ))}

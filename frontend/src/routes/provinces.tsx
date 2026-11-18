@@ -21,15 +21,8 @@ function ProvincesPage() {
   const counts = useMemo(() => Object.fromEntries((facets?.provinces ?? []).map((p) => [p.code, p.count])), [facets])
 
   return (
-    <AppShell bare>
-      <div className="border-b border-[var(--line)]">
-        <ol className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-[15px] text-[var(--ink-soft)]" aria-label="Fil d’Ariane">
-          <li><Link to="/" className="no-underline hover:text-[var(--ink)]">RDC News Intelligence</Link></li>
-          <li aria-hidden>›</li>
-          <li className="text-[var(--ink)]">Provinces</li>
-        </ol>
-      </div>
-      <div className="mx-auto max-w-6xl px-5 py-10">
+    <AppShell breadcrumb={['RDC News Intelligence', 'Provinces']}>
+      <div>
         <h1 className="text-2xl font-semibold tracking-tight">Provinces</h1>
         <p className="mt-2 max-w-2xl text-[15px] leading-6 text-[var(--ink-soft)]">
           Les 26 provinces de la RDC et leur chef-lieu. Le chiffre indique le nombre d’articles qui les mentionnent sur les

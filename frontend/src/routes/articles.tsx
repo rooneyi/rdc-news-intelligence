@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '#/components/AppShell'
 import { ArticleCard } from '#/features/articles/ArticleCard'
@@ -141,20 +141,9 @@ function ArticlesPage() {
   )
 
   return (
-    <AppShell bare>
-      <div className="border-b border-[var(--line)]">
-        <ol className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-[15px] text-[var(--ink-soft)]" aria-label="Fil d’Ariane">
-          <li>
-            <Link to="/" className="no-underline hover:text-[var(--ink)]">
-              RDC News Intelligence
-            </Link>
-          </li>
-          <li aria-hidden>›</li>
-          <li className="text-[var(--ink)]">Articles</li>
-        </ol>
-      </div>
+    <AppShell breadcrumb={['RDC News Intelligence', 'Articles']}>
 
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-8 lg:grid-cols-[230px_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="hidden lg:block">{facetPanel}</aside>
 
         <section className="min-w-0 max-w-[680px]">
