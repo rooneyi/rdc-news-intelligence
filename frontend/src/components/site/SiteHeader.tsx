@@ -4,8 +4,9 @@ import { Logo } from './Logo'
 
 const NAV = [
   { to: '/articles', label: 'Articles' },
+  { to: '/signaux', label: 'Signaux' },
+  { to: '/acteurs', label: 'Acteurs' },
   { to: '/provinces', label: 'Provinces' },
-  { to: '/', hash: 'veille', label: 'Veille' },
   { to: '/', hash: 'formules', label: 'Formules' },
 ] as const
 

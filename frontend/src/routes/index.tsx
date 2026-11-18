@@ -9,6 +9,8 @@ import {
   getFacets,
   getMeta,
   getPublicStats,
+  getSignals,
+  type Signal,
   type Facets,
   type Meta,
   type ProvinceStat,
@@ -25,12 +27,14 @@ function Home() {
   const [latest, setLatest] = useState<VeilleArticle[]>([])
   const [facets, setFacets] = useState<Facets | null>(null)
   const [meta, setMeta] = useState<Meta | null>(null)
+  const [signals, setSignals] = useState<Signal[]>([])
 
   useEffect(() => {
     getPublicStats().then(setStats).catch(() => undefined)
     getArticles({ limit: 3 }).then((r) => setLatest(r.items)).catch(() => undefined)
     getFacets(30).then(setFacets).catch(() => undefined)
     getMeta().then(setMeta).catch(() => undefined)
+    getSignals(3).then((r) => setSignals(r.items)).catch(() => undefined)
   }, [])
 
   const provinceNames = useMemo(() => Object.fromEntries((meta?.provinces ?? []).map((p) => [p.code, p.name])), [meta])
@@ -139,6 +143,34 @@ function Home() {
         </div>
       </section>
 
+      {/* Signaux de la semaine, calculés en direct */}
+      {signals.length ? (
+        <section className="mx-auto max-w-6xl px-5 pt-20" aria-labelledby="signaux-titre">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="signaux-titre" className="display-title text-3xl md:text-4xl">
+              Cette semaine, <span className="text-[var(--ink-soft)]">ce qui monte.</span>
+            </h2>
+            <Link to="/signaux" className="text-[15px] font-medium no-underline">Tous les signaux →</Link>
+          </div>
+          <div className="mt-8 grid gap-px overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--line)] md:grid-cols-3">
+            {signals.map((s) => (
+              <Link
+                key={`${s.province}-${s.theme}`}
+                to="/articles"
+                search={{ province: s.province, theme: s.theme ?? undefined, days: 7 }}
+                className="flex flex-col gap-2 bg-[var(--surface)] p-6 no-underline hover:bg-[var(--paper)]"
+              >
+                <span className="text-[13px] text-[var(--ink-soft)]">{s.level === 'nouveau' ? 'Sujet nouveau' : 'Hausse de la couverture'}</span>
+                <span className="text-lg font-semibold tracking-tight">{s.provinceName}{s.themeLabel ? ` · ${s.themeLabel}` : ''}</span>
+                <span className="text-[15px] text-[var(--ink-soft)]">
+                  <span className="display-title text-3xl text-[var(--ink)] tabular-nums">{s.count}</span> articles, contre {s.expected.toLocaleString('fr-FR')} habituellement
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* Publics */}
       <section id="publics" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-20 text-center">
         <p className="text-[15px] text-[var(--ink-soft)]">Une même plateforme pour suivre, vérifier et anticiper l’actualité congolaise.</p>
@@ -175,6 +207,15 @@ function Home() {
             </Feature>
             <Feature title="Langues nationales.">
               Articles et questions en français, kiswahili, lingala, tshiluba ou kikongo, reconnus et rapprochés du corpus francophone.
+            </Feature>
+            <Feature title="Signaux et angles morts.">
+              Les hausses anormales de couverture sont détectées automatiquement, et les provinces que personne ne couvre sont signalées.
+            </Feature>
+            <Feature title="Acteurs et rumeurs.">
+              Suivez la place des groupes armés, institutions et organisations dans l’actualité, et les questions qui reviennent sur WhatsApp.
+            </Feature>
+            <Feature title="Recoupement et flux RSS.">
+              Chaque article indique combien de médias rapportent le même fait ; chaque sélection se reprend en flux RSS, pour une radio ou un site.
             </Feature>
             <Feature title="Note de veille.">
               Chaque semaine, les volumes par province, les sujets sensibles à suivre et une synthèse sourcée des faits rapportés.

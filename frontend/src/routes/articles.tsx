@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '#/components/AppShell'
 import { ArticleCard } from '#/features/articles/ArticleCard'
 import { FacetGroup } from '#/features/articles/FacetPanel'
-import { getArticles, getFacets, getMeta, type Facets, type Meta, type VeilleArticle } from '#/lib/api'
+import { getArticles, getFacets, getMeta, rssUrl, type Facets, type Meta, type VeilleArticle } from '#/lib/api'
 
 type Search = {
   q?: string
@@ -219,6 +219,14 @@ function ArticlesPage() {
                 <option value="pertinence" disabled={!search.q}>Pertinence{search.q ? '' : ' (avec une recherche)'}</option>
               </select>
             </label>
+            <a
+              href={rssUrl({ province: search.province, theme: search.theme, lang: search.lang })}
+              className="ml-auto flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1 text-[var(--ink-soft)] no-underline hover:text-[var(--ink)]"
+              title="Flux RSS de cette sélection (pour une radio, un site ou un lecteur RSS)"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1.5" fill="currentColor" /></svg>
+              Flux RSS
+            </a>
           </div>
           <p className="mt-4 text-sm text-[var(--ink-soft)]" aria-live="polite">
             {loading

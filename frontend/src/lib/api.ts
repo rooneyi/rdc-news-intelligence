@@ -254,3 +254,65 @@ export type ArticleDetail = {
 export function getArticle(id: number): Promise<ArticleDetail> {
   return apiGet<ArticleDetail>(`/api/v1/articles/${id}`)
 }
+
+/* ---------- Intelligence ---------- */
+
+export type Signal = {
+  province: string
+  provinceName: string
+  theme: string | null
+  themeLabel: string | null
+  count: number
+  expected: number
+  ratio: number | null
+  score: number
+  level: 'nouveau' | 'fort' | 'modere'
+  sensitive: boolean
+  articles: VeilleArticle[]
+}
+
+export type Actor = {
+  code: string
+  label: string
+  type: string
+  typeLabel: string
+  count: number
+  previous: number
+  delta: number
+  trend: 'hausse' | 'baisse' | 'stable' | 'nouveau'
+  query: string
+}
+
+export type BlindSpots = {
+  days: number
+  median: number
+  silent: number
+  singleSource: number
+  provinces: Array<{ code: string; name: string; capital: string; region: string; articles: number; sources: number; status: 'silence' | 'source_unique' | 'faible' | 'couverte' }>
+}
+
+export type Rumour = {
+  question: string
+  count: number
+  firstSeen: string
+  lastSeen: string
+  channels: Record<string, number>
+  keywords: string[]
+  corpus: { articles: number; status: 'aucun_article' | 'peu_documente' | 'documente'; items: VeilleArticle[] }
+}
+
+export function getSignals(limit = 12): Promise<{ window: number; baselineWindows: number; items: Signal[]; method: string }> {
+  return apiGet(`/api/v1/signals${qs({ limit })}`)
+}
+
+export function getActors(days = 30, province?: string): Promise<{ days: number; types: Record<string, string>; items: Actor[] }> {
+  return apiGet(`/api/v1/actors${qs({ days, province })}`)
+}
+
+export function getBlindSpots(days = 30): Promise<BlindSpots> {
+  return apiGet(`/api/v1/blind-spots${qs({ days })}`)
+}
+
+export function rssUrl(params: { province?: string; theme?: string; lang?: string } = {}): string {
+  return `${getApiBase()}/api/v1/rss${qs(params)}`
+}

@@ -10,21 +10,29 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ActeursRouteImport } from './routes/acteurs'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ArticlesRouteImport } from './routes/articles'
 import { Route as AskRouteImport } from './routes/ask'
 import { Route as ProvincesRouteImport } from './routes/provinces'
+import { Route as SignauxRouteImport } from './routes/signaux'
 import { Route as VeilleRouteImport } from './routes/veille'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminCorpusRouteImport } from './routes/admin.corpus'
 import { Route as AdminCrawlerRouteImport } from './routes/admin.crawler'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
+import { Route as AdminRumeursRouteImport } from './routes/admin.rumeurs'
 import { Route as ArticlesIdRouteImport } from './routes/articles_.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActeursRoute = ActeursRouteImport.update({
+  id: '/acteurs',
+  path: '/acteurs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -45,6 +53,11 @@ const AskRoute = AskRouteImport.update({
 const ProvincesRoute = ProvincesRouteImport.update({
   id: '/provinces',
   path: '/provinces',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignauxRoute = SignauxRouteImport.update({
+  id: '/signaux',
+  path: '/signaux',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VeilleRoute = VeilleRouteImport.update({
@@ -77,6 +90,11 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminRumeursRoute = AdminRumeursRouteImport.update({
+  id: '/rumeurs',
+  path: '/rumeurs',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ArticlesIdRoute = ArticlesIdRouteImport.update({
   id: '/articles_/$id',
   path: '/articles/$id',
@@ -85,43 +103,52 @@ const ArticlesIdRoute = ArticlesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/acteurs': typeof ActeursRoute
   '/admin': typeof AdminRouteWithChildren
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/provinces': typeof ProvincesRoute
+  '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/corpus': typeof AdminCorpusRoute
   '/admin/crawler': typeof AdminCrawlerRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/rumeurs': typeof AdminRumeursRoute
   '/articles/$id': typeof ArticlesIdRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/acteurs': typeof ActeursRoute
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/provinces': typeof ProvincesRoute
+  '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/corpus': typeof AdminCorpusRoute
   '/admin/crawler': typeof AdminCrawlerRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/rumeurs': typeof AdminRumeursRoute
   '/articles/$id': typeof ArticlesIdRoute
   '/admin': typeof AdminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/acteurs': typeof ActeursRoute
   '/admin': typeof AdminRouteWithChildren
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/provinces': typeof ProvincesRoute
+  '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/corpus': typeof AdminCorpusRoute
   '/admin/crawler': typeof AdminCrawlerRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/rumeurs': typeof AdminRumeursRoute
   '/articles_/$id': typeof ArticlesIdRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -129,52 +156,63 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/acteurs'
     | '/admin'
     | '/articles'
     | '/ask'
     | '/provinces'
+    | '/signaux'
     | '/veille'
     | '/admin/alerts'
     | '/admin/corpus'
     | '/admin/crawler'
     | '/admin/login'
+    | '/admin/rumeurs'
     | '/articles/$id'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/acteurs'
     | '/articles'
     | '/ask'
     | '/provinces'
+    | '/signaux'
     | '/veille'
     | '/admin/alerts'
     | '/admin/corpus'
     | '/admin/crawler'
     | '/admin/login'
+    | '/admin/rumeurs'
     | '/articles/$id'
     | '/admin'
   id:
     | '__root__'
     | '/'
+    | '/acteurs'
     | '/admin'
     | '/articles'
     | '/ask'
     | '/provinces'
+    | '/signaux'
     | '/veille'
     | '/admin/alerts'
     | '/admin/corpus'
     | '/admin/crawler'
     | '/admin/login'
+    | '/admin/rumeurs'
     | '/articles_/$id'
     | '/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ActeursRoute: typeof ActeursRoute
   AdminRoute: typeof AdminRouteWithChildren
   ArticlesRoute: typeof ArticlesRoute
   AskRoute: typeof AskRoute
   ProvincesRoute: typeof ProvincesRoute
+  SignauxRoute: typeof SignauxRoute
   VeilleRoute: typeof VeilleRoute
   ArticlesIdRoute: typeof ArticlesIdRoute
 }
@@ -186,6 +224,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/acteurs': {
+      id: '/acteurs'
+      path: '/acteurs'
+      fullPath: '/acteurs'
+      preLoaderRoute: typeof ActeursRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -214,6 +259,13 @@ declare module '@tanstack/react-router' {
       path: '/provinces'
       fullPath: '/provinces'
       preLoaderRoute: typeof ProvincesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signaux': {
+      id: '/signaux'
+      path: '/signaux'
+      fullPath: '/signaux'
+      preLoaderRoute: typeof SignauxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/veille': {
@@ -258,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/rumeurs': {
+      id: '/admin/rumeurs'
+      path: '/rumeurs'
+      fullPath: '/admin/rumeurs'
+      preLoaderRoute: typeof AdminRumeursRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/articles_/$id': {
       id: '/articles_/$id'
       path: '/articles/$id'
@@ -273,6 +332,7 @@ interface AdminRouteChildren {
   AdminCorpusRoute: typeof AdminCorpusRoute
   AdminCrawlerRoute: typeof AdminCrawlerRoute
   AdminLoginRoute: typeof AdminLoginRoute
+  AdminRumeursRoute: typeof AdminRumeursRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
@@ -281,6 +341,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCorpusRoute: AdminCorpusRoute,
   AdminCrawlerRoute: AdminCrawlerRoute,
   AdminLoginRoute: AdminLoginRoute,
+  AdminRumeursRoute: AdminRumeursRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -288,10 +349,12 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ActeursRoute: ActeursRoute,
   AdminRoute: AdminRouteWithChildren,
   ArticlesRoute: ArticlesRoute,
   AskRoute: AskRoute,
   ProvincesRoute: ProvincesRoute,
+  SignauxRoute: SignauxRoute,
   VeilleRoute: VeilleRoute,
   ArticlesIdRoute: ArticlesIdRoute,
 }

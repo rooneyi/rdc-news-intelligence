@@ -16,6 +16,8 @@ export function SiteFooter() {
           title="Produit"
           links={[
             { to: '/articles', label: 'Articles' },
+            { to: '/signaux', label: 'Signaux et angles morts' },
+            { to: '/acteurs', label: 'Acteurs' },
             { to: '/provinces', label: 'Provinces' },
             { to: '/veille', label: 'Espace veille' },
             { to: '/', hash: 'whatsapp', label: 'WhatsApp' },

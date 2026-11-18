@@ -154,3 +154,15 @@ WhatsApp : servir l’API avec **PHP-FPM** (le traitement se fait après la rép
 5. Passage de ChromaDB à pgvector (déjà prévu dans `ml/docs/ARCHITECTURE_CIBLE_2026.md`), avec filtres
    province/thème en SQL.
 6. Corpus annoté par des locuteurs pour remplacer les marqueurs lexicaux par un petit classifieur.
+
+## Intelligence (au-delà d’un agrégateur)
+
+| Fonction | Où | API |
+|---|---|---|
+| **Signaux de la semaine** : hausses anormales de couverture par province × thème (score de Poisson, 7 j contre la moyenne des 4 périodes précédentes ; signal ≥ 2, fort ≥ 4, « nouveau » si le sujet était absent) | `/signaux`, accueil, note de veille | `GET /api/v1/signals?limit=` |
+| **Angles morts** : provinces sans article ou avec une seule source sur 30 jours | `/signaux#angles-morts` | `GET /api/v1/blind-spots?days=` |
+| **Acteurs** : ~37 organisations (groupes armés, FARDC/PNC/MONUSCO, institutions, OMS/INSP/MSF, Gécamines/SNEL, pays et organisations régionales), tendance contre la période précédente. Pas de suivi de personnes. | `/acteurs` | `GET /api/v1/actors?days=&province=` |
+| **Rumeurs** : questions WhatsApp regroupées par sujet (Jaccard ≥ 0,34), numéros et e-mails masqués, avec l’état du corpus (aucun article / peu documenté / documenté) | `/admin/rumeurs` | `GET /api/v1/admin/rumours?days=&min=` (admin) |
+| **Flux RSS** par province, thème, langue (pour radios et sites partenaires) | bouton « Flux RSS » sur `/articles` et `/signaux` | `GET /api/v1/rss?province=&theme=&lang=` |
+
+Variable optionnelle : `FRONTEND_BASE_URL` (défaut `http://localhost:3000`) pour les liens du flux RSS. Aucune migration nécessaire : tout est calculé à la lecture.

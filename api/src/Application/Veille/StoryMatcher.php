@@ -31,7 +31,8 @@ final class StoryMatcher
         'rdc', 'congo', 'republique', 'democratique', 'congolais', 'congolaise', 'kinshasa', 'province', 'ville',
         'nouveau', 'nouvelle', 'nouveaux', 'premier', 'premiere', 'jour', 'jours', 'semaine', 'mois', 'annee',
         'the', 'with', 'from', 'that', 'this', 'have', 'were', 'about', 'after', 'over',
-        'kwenye', 'katika', 'kwamba', 'ambao', 'hiyo', 'mpaka',
+        'kwenye', 'katika', 'kwamba', 'ambao', 'hiyo', 'mpaka', 'kweli', 'kuna', 'habari', 'uongo', 'ukweli',
+        'ezali', 'solo', 'lokuta', 'nsango', 'vrai', 'faux', 'estce', 'cest', 'quoi', 'comment', 'pourquoi', 'rumeur',
     ];
 
     public function __construct(private readonly VeilleReadModel $read)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Veille;
 
+use App\Application\Intelligence\IntelligenceService;
 use App\Domain\Port\MlClientInterface;
 use App\Domain\Rdc\RdcCatalog;
 use App\Domain\Veille\VeilleReadModel;
@@ -17,6 +18,7 @@ final class DigestBuilder
     public function __construct(
         private readonly VeilleReadModel $read,
         private readonly MlClientInterface $ml,
+        private readonly IntelligenceService $intel,
     ) {
     }
 
@@ -69,6 +71,10 @@ final class DigestBuilder
             'provinces' => array_slice(array_values(array_filter($trend, static fn ($t) => $t['total'] > 0 || [] !== $provinces)), 0, 26),
             'sensitive' => array_map(static fn ($a) => $a->toArray(200), $sensitive['items']),
             'latest' => array_map(static fn ($a) => $a->toArray(200), $latest['items']),
+            'signals' => array_values(array_filter(
+                array_map(static fn ($s) => array_diff_key($s, ['articles' => true]), $this->intel->signals(8)),
+                static fn ($s) => [] === $provinces || in_array($s['province'], $provinces, true),
+            )),
             'summary' => null,
             'method' => 'Comptages sur les articles collectés (date de publication, à défaut date de collecte). '
                 .'Un article peut concerner plusieurs provinces et thèmes. Les volumes reflètent la couverture médiatique, pas l’intensité réelle des événements.',
@@ -111,6 +117,19 @@ final class DigestBuilder
                 array_keys($themes),
                 $themes,
             ));
+        }
+        if (!empty($d['signals'])) {
+            $lines[] = '';
+            $lines[] = '📈 Signaux de la semaine :';
+            foreach (array_slice($d['signals'], 0, 4) as $s) {
+                $lines[] = sprintf(
+                    '• %s%s : %d articles%s',
+                    $s['provinceName'],
+                    $s['themeLabel'] ? ' · '.$s['themeLabel'] : '',
+                    $s['count'],
+                    'nouveau' === $s['level'] ? ' (sujet nouveau)' : sprintf(' (≈ %s habituellement)', $s['expected']),
+                );
+            }
         }
         if (!empty($d['summary'])) {
             $lines[] = '';

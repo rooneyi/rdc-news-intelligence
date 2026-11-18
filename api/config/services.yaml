@@ -3,6 +3,7 @@
 parameters:
     veille_default_max_per_hour: 6
     whatsapp_allow_groups: false
+    frontend_default_url: 'http://localhost:3000'
 
 services:
     _defaults:

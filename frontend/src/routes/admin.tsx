@@ -18,6 +18,7 @@ const PAGES = [
   { to: '/admin', label: 'Vue d’ensemble', icon: Icons.home },
   { to: '/admin/crawler', label: 'Crawler et sources', icon: Icons.spider },
   { to: '/admin/corpus', label: 'Corpus', icon: Icons.db },
+  { to: '/admin/rumeurs', label: 'Rumeurs', icon: Icons.chat },
   { to: '/admin/alerts', label: 'Alertes', icon: Icons.bell },
 ] as const
 

@@ -141,6 +141,8 @@ export function VeilleDashboard() {
         {
           title: 'Liens',
           items: [
+            { label: 'Signaux et angles morts', icon: Icons.pulse, to: '/signaux' },
+            { label: 'Acteurs', icon: Icons.feed, to: '/acteurs' },
             { label: 'Articles publics', icon: Icons.globe, to: '/articles' },
             { label: 'Changer de jeton', icon: Icons.out, onClick: () => { clearVeilleToken(); setToken(null) } },
           ],
