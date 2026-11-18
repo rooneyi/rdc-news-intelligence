@@ -28,54 +28,98 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         int $offset,
         string $sort = 'date',
     ): array {
-        $qb = $this->em->createQueryBuilder()->from(ArticleEntity::class, 'a');
-
+        $where = [];
+        $params = [];
+        foreach (array_values($provinces) as $i => $code) {
+            $params["p$i"] = '%,'.$code.',%';
+        }
         if ([] !== $provinces) {
-            $or = $qb->expr()->orX();
-            foreach (array_values($provinces) as $i => $code) {
-                $or->add("a.provinces LIKE :p$i");
-                $qb->setParameter("p$i", '%,'.$code.',%');
-            }
-            $qb->andWhere($or);
+            $where[] = '('.implode(' OR ', array_map(static fn ($i) => "a.provinces LIKE :p$i", array_keys(array_values($provinces)))).')';
+        }
+        foreach (array_values($themes) as $i => $code) {
+            $params["t$i"] = '%,'.$code.',%';
         }
         if ([] !== $themes) {
-            $or = $qb->expr()->orX();
-            foreach (array_values($themes) as $i => $code) {
-                $or->add("a.themes LIKE :t$i");
-                $qb->setParameter("t$i", '%,'.$code.',%');
-            }
-            $qb->andWhere($or);
+            $where[] = '('.implode(' OR ', array_map(static fn ($i) => "a.themes LIKE :t$i", array_keys(array_values($themes)))).')';
         }
         if (null !== $lang && isset(RdcCatalog::LANGS[$lang])) {
-            $qb->andWhere('a.lang = :lang')->setParameter('lang', $lang);
+            $where[] = 'a.lang = :lang';
+            $params['lang'] = $lang;
         }
         if (null !== $sourceId && '' !== $sourceId) {
-            $qb->andWhere('a.sourceId = :src')->setParameter('src', $sourceId);
-        }
-        if (null !== $q && '' !== trim($q)) {
-            $qb->andWhere('LOWER(a.title) LIKE :q OR LOWER(a.content) LIKE :q')
-                ->setParameter('q', '%'.mb_strtolower(trim($q)).'%');
+            $where[] = 'a.source_id = :src';
+            $params['src'] = $sourceId;
         }
         if (null !== $since) {
-            $qb->andWhere('COALESCE(a.publishedTs, a.createdAt) >= :since')->setParameter('since', $since);
+            $where[] = 'COALESCE(a.published_ts, a.created_at) >= :since';
+            $params['since'] = $since->format('Y-m-d H:i:s');
         }
 
-        $total = (int) (clone $qb)->select('COUNT(a.id)')->getQuery()->getSingleScalarResult();
-        /** @var list<ArticleEntity> $rows */
-        $qb->select('a')->addSelect('COALESCE(a.publishedTs, a.createdAt) AS HIDDEN sortDate');
-        // Pertinence : le mot cherché dans le titre passe avant le mot cherché dans le texte, puis la date.
-        if ('pertinence' === $sort && null !== $q && '' !== trim($q)) {
-            $qb->addSelect('(CASE WHEN LOWER(a.title) LIKE :q THEN 0 ELSE 1 END) AS HIDDEN rank')->orderBy('rank', 'ASC')->addOrderBy('sortDate', 'DESC');
+        $q = null !== $q ? trim($q) : null;
+        $rank = null;
+        if (null !== $q && '' !== $q) {
+            // Recherche plein texte (français, sans accents, syntaxe « web » : "expression exacte", -exclu, OR).
+            $params['q'] = $q;
+            $fts = array_merge($where, ["rdc_search_document(a.title, a.content) @@ websearch_to_tsquery('french', rdc_unaccent(:q))"]);
+            $total = $this->count($fts, $params);
+            if ($total > 0) {
+                $where = $fts;
+                $rank = "ts_rank_cd(rdc_search_document(a.title, a.content), websearch_to_tsquery('french', rdc_unaccent(:q)))";
+            } else {
+                // Repli : mot partiel ou nom propre mal découpé (ex. « Kamitu »).
+                $params['like'] = '%'.mb_strtolower($q).'%';
+                $where[] = "(rdc_unaccent(lower(a.title)) LIKE rdc_unaccent(:like) OR rdc_unaccent(lower(a.content)) LIKE rdc_unaccent(:like))";
+                unset($params['q']);
+                $total = $this->count($where, $params);
+                $rank = 'CASE WHEN rdc_unaccent(lower(a.title)) LIKE rdc_unaccent(:like) THEN 1 ELSE 0 END';
+            }
         } else {
-            $qb->orderBy('sortDate', 'DESC');
+            $total = $this->count($where, $params);
         }
-        $rows = $qb
-            ->setFirstResult(max(0, $offset))
-            ->setMaxResults(max(1, min(100, $limit)))
-            ->getQuery()
-            ->getResult();
 
-        return ['total' => $total, 'items' => array_map($this->articles->toDomain(...), $rows)];
+        $order = 'pertinence' === $sort && null !== $rank
+            ? "$rank DESC, COALESCE(a.published_ts, a.created_at) DESC"
+            : 'COALESCE(a.published_ts, a.created_at) DESC';
+        $sql = 'SELECT a.id FROM articles a'.([] !== $where ? ' WHERE '.implode(' AND ', $where) : '')
+            .' ORDER BY '.$order.', a.id DESC'
+            .sprintf(' LIMIT %d OFFSET %d', max(1, min(100, $limit)), max(0, $offset));
+        $ids = array_map('intval', $this->em->getConnection()->fetchFirstColumn($sql, $params));
+
+        return ['total' => $total, 'items' => $this->load($ids)];
+    }
+
+    /** @param list<string> $where @param array<string, mixed> $params */
+    private function count(array $where, array $params): int
+    {
+        $sql = 'SELECT COUNT(*) FROM articles a'.([] !== $where ? ' WHERE '.implode(' AND ', $where) : '');
+
+        return (int) $this->em->getConnection()->fetchOne($sql, $params);
+    }
+
+    /**
+     * Charge les articles dans l'ordre des identifiants donnés.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<\App\Domain\Article\Article>
+     */
+    private function load(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        /** @var list<ArticleEntity> $rows */
+        $rows = $this->em->createQueryBuilder()->select('a')->from(ArticleEntity::class, 'a')
+            ->where('a.id IN (:ids)')->setParameter('ids', $ids)->getQuery()->getResult();
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[$row->getId()] = $row;
+        }
+
+        return array_values(array_map(
+            fn (int $id) => $this->articles->toDomain($byId[$id]),
+            array_filter($ids, static fn (int $id) => isset($byId[$id])),
+        ));
     }
 
     public function provinceCounts(\DateTimeImmutable $since, ?\DateTimeImmutable $until = null): array
