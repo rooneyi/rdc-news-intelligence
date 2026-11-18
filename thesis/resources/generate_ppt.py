@@ -4,6 +4,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN
 from pptx.util import Cm
 import copy
+from pathlib import Path
 
 # ── Palette ────────────────────────────────────────────────────────────────────
 BLEU_FONCE  = RGBColor(0x0D, 0x2B, 0x55)   # #0D2B55  fond titre
@@ -483,6 +484,6 @@ footer(sl, 8)
 
 
 # ── Sauvegarde ────────────────────────────────────────────────────────────────
-out = "/home/rooney/Projects/PROJECT_PERSO/rdc-news-intelligence/RDC_News_Intelligence_Presentation.pptx"
+out = Path(__file__).resolve().parent / "RDC_News_Intelligence_Presentation.pptx"
 prs.save(out)
 print(f"✅  Fichier généré : {out}")
