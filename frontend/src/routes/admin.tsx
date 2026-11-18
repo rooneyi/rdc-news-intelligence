@@ -15,7 +15,7 @@ export const Route = createFileRoute('/admin')({
 })
 
 const PAGES = [
-  { to: '/admin', label: 'Vue d’ensemble', icon: Icons.home },
+  { to: '/admin', label: 'Tableau de bord', icon: Icons.home },
   { to: '/admin/crawler', label: 'Crawler et sources', icon: Icons.spider },
   { to: '/admin/corpus', label: 'Corpus', icon: Icons.db },
   { to: '/admin/medias', label: 'Crédibilité des médias', icon: Icons.shield },
