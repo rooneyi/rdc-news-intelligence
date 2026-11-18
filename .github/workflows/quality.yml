@@ -1,0 +1,87 @@
+name: Quality
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (Symfony)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rdc
+          POSTGRES_PASSWORD: rdc
+          POSTGRES_DB: rdc
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U rdc" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://rdc:rdc@127.0.0.1:5432/rdc?serverVersion=16&charset=utf8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_pgsql
+          coverage: none
+      - name: Install dependencies
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint
+        run: |
+          php bin/console lint:container
+          php bin/console lint:yaml config
+          php bin/console doctrine:schema:validate --skip-sync
+      - name: Prepare test database
+        run: |
+          php bin/console doctrine:database:create --env=test --if-not-exists
+          php bin/console doctrine:migrations:migrate --env=test --no-interaction
+      - name: Tests
+        run: vendor/bin/phpunit
+
+  ml:
+    name: ML service (FastAPI)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ml/requirements-test.txt
+      - run: pip install -r requirements-test.txt
+      # Les tests du RAG demandent PyTorch et ChromaDB : ils tournent en local, pas en CI.
+      - run: python -m pytest -q --ignore=tests/test_message_chunking.py --ignore=tests/test_rag_filter.py
+
+  frontend:
+    name: Frontend (TanStack Start)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
