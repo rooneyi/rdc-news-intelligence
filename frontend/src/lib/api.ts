@@ -42,7 +42,7 @@ export async function apiGet<T>(path: string, opts?: { admin?: boolean }): Promi
 export async function apiPostJson<T>(
   path: string,
   body: unknown,
-  opts?: { admin?: boolean },
+  opts?: { admin?: boolean; method?: 'POST' | 'PUT' },
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -54,7 +54,7 @@ export async function apiPostJson<T>(
     headers.Authorization = `Bearer ${token}`
   }
   const res = await fetch(`${API_BASE}${path}`, {
-    method: 'POST',
+    method: opts?.method ?? 'POST',
     headers,
     body: JSON.stringify(body),
   })
@@ -147,6 +147,39 @@ export type VeilleArticle = {
   provinces: string[]
   themes: string[]
   sensitivity: 'normal' | 'high'
+  tone?: Tone | null
+  toneScore?: number | null
+  sourceReliability?: Reliability
+}
+
+export type Tone = 'negative' | 'neutral' | 'positive'
+export type Reliability = 'trusted' | 'reliable' | 'average' | 'low_trust' | 'unreliable' | 'unrated'
+
+export type Credibility = {
+  reliability: Reliability
+  reliabilityLabel: string
+  bias: string
+  biasLabel: string
+  transparency: string
+  transparencyLabel: string
+  note: string | null
+  ratedAt: string | null
+}
+
+export type CredibilityScales = {
+  reliability: Record<string, string>
+  bias: Record<string, string>
+  transparency: Record<string, string>
+}
+
+export type Confidence = {
+  level: 'confirme' | 'recoupe' | 'source_unique' | 'a_verifier'
+  label: string
+  summary: string
+  count: number
+  strong: number
+  weak: number
+  sources: Array<{ id: string; name: string; authority: boolean; reliability: Reliability; reliabilityLabel: string }>
 }
 
 export type ProvinceStat = {
@@ -177,6 +210,7 @@ export type Facets = {
   themes: Array<{ code: string; label: string; count: number }>
   langs: Array<{ code: string; label: string; count: number }>
   sources: Array<{ code: string; label: string; count: number }>
+  tones?: Array<{ code: string; label: string; count: number }>
 }
 
 export type ArticleQuery = {
@@ -189,9 +223,10 @@ export type ArticleQuery = {
   page?: number
   limit?: number
   sort?: 'date' | 'pertinence'
+  tone?: Tone
 }
 
-function qs(params: Record<string, string | number | undefined | null>): string {
+export function qs(params: Record<string, string | number | undefined | null>): string {
   const s = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '' && v !== 0) s.set(k, String(v))
@@ -226,6 +261,7 @@ export type AdminSource = {
   articlesThisWeek: number
   lastCollectedAt: string | null
   lastPublishedAt: string | null
+  credibility: Credibility
 }
 
 export type SourceTest = {
@@ -244,11 +280,37 @@ export type ArticleDetail = {
   article: VeilleArticle & {
     preview: string
     truncated: boolean
-    source: null | { id: string; name: string; kind: string; url: string; authority: boolean }
+    source: null | { id: string; name: string; kind: string; url: string; authority: boolean; credibility: Credibility }
   }
   story: Array<VeilleArticle & { score: number }>
   related: VeilleArticle[]
   corroboration: { sources: Array<{ id: string; name: string }>; count: number; level: 'unique' | 'partiel' | 'large' }
+  confidence: Confidence
+}
+
+export type PublicSource = {
+  id: string
+  name: string
+  url: string
+  kind: string
+  authority: boolean
+  lang: string
+  coverage: Array<{ code: string; name: string }>
+  articles: number
+  articles30d: number
+  lastPublishedAt: string | null
+  credibility: Credibility
+}
+
+export function getSources(): Promise<{ items: PublicSource[]; scales: CredibilityScales }> {
+  return apiGet('/api/v1/sources')
+}
+
+export function rateSource(
+  id: string,
+  rating: { reliability: string; bias: string; transparency: string; note?: string | null },
+): Promise<{ id: string; credibility: Credibility }> {
+  return apiPostJson(`/api/v1/admin/sources/${encodeURIComponent(id)}/credibility`, rating, { admin: true, method: 'PUT' })
 }
 
 export function getArticle(id: number): Promise<ArticleDetail> {

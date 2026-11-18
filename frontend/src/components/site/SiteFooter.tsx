@@ -19,6 +19,7 @@ export function SiteFooter() {
             { to: '/signaux', label: 'Signaux et angles morts' },
             { to: '/acteurs', label: 'Acteurs' },
             { to: '/provinces', label: 'Provinces' },
+            { to: '/medias', label: 'Médias et crédibilité' },
             { to: '/veille', label: 'Espace veille' },
             { to: '/', hash: 'whatsapp', label: 'WhatsApp' },
             { to: '/', hash: 'formules', label: 'Formules' },

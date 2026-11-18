@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { reliabilityBadge } from '#/lib/trust'
 import type { VeilleArticle } from '#/lib/api'
 import { toggleSaved, useLibrary } from '#/lib/library'
 
@@ -77,7 +78,13 @@ export function ArticleCard({
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--ink-soft)]">
-        <span>{sourceName ?? article.sourceId ?? 'Source'}</span>
+        <span className="flex items-center gap-1.5">
+          {sourceName ?? article.sourceId ?? 'Source'}
+          {(() => {
+            const badge = reliabilityBadge(article.sourceReliability)
+            return badge ? <span className={`rounded px-1.5 py-px text-[11px] ${badge.tone}`}>{badge.label}</span> : null
+          })()}
+        </span>
         {article.provinces.map((p) => (
           <MetaButton key={p} onClick={onProvince ? () => onProvince(p) : undefined}>
             {provinceNames[p] ?? p}

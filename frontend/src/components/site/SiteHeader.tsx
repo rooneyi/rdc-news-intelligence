@@ -7,6 +7,7 @@ const NAV = [
   { to: '/signaux', label: 'Signaux' },
   { to: '/acteurs', label: 'Acteurs' },
   { to: '/provinces', label: 'Provinces' },
+  { to: '/medias', label: 'Médias' },
   { to: '/', hash: 'formules', label: 'Formules' },
 ] as const
 

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '#/components/AppShell'
 import { ArticleCard } from '#/features/articles/ArticleCard'
 import { FacetGroup } from '#/features/articles/FacetPanel'
-import { getArticles, getFacets, getMeta, rssUrl, type Facets, type Meta, type VeilleArticle } from '#/lib/api'
+import { getArticles, getFacets, getMeta, rssUrl, type Facets, type Meta, type Tone, type VeilleArticle } from '#/lib/api'
+import { TONE } from '#/lib/trust'
 
 type Search = {
   q?: string
@@ -14,6 +15,7 @@ type Search = {
   days?: number
   page?: number
   sort?: 'date' | 'pertinence'
+  tone?: Tone
 }
 
 const PERIODS = [
@@ -33,6 +35,7 @@ export const Route = createFileRoute('/articles')({
     days: Number(s.days) > 0 ? Number(s.days) : undefined,
     page: Number(s.page) > 1 ? Number(s.page) : undefined,
     sort: s.sort === 'pertinence' ? 'pertinence' : undefined,
+    tone: s.tone === 'negative' || s.tone === 'neutral' || s.tone === 'positive' ? s.tone : undefined,
   }),
   head: () => ({ meta: [{ title: 'Articles — RDC News Intelligence' }] }),
   component: ArticlesPage,
@@ -64,7 +67,7 @@ function ArticlesPage() {
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : 'Erreur'))
       .finally(() => setLoading(false))
-  }, [search.q, search.province, search.theme, search.lang, search.source, search.days, search.page, search.sort])
+  }, [search.q, search.province, search.theme, search.lang, search.source, search.days, search.page, search.sort, search.tone])
   useEffect(() => setQ(search.q ?? ''), [search.q])
 
   const set = (patch: Partial<Search>) => navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }) })
@@ -79,6 +82,7 @@ function ArticlesPage() {
     search.theme && { key: 'theme' as const, label: themeLabels[search.theme] ?? search.theme },
     search.lang && { key: 'lang' as const, label: langNames[search.lang] ?? search.lang },
     search.source && { key: 'source' as const, label: sources[search.source]?.name ?? search.source },
+    search.tone && { key: 'tone' as const, label: TONE[search.tone].label },
     search.days && { key: 'days' as const, label: PERIODS.find((p) => p.code === String(search.days))?.label ?? `${search.days} jours` },
   ].filter(Boolean) as Array<{ key: keyof Search; label: string }>
 
@@ -113,6 +117,15 @@ function ArticlesPage() {
         options={facets?.langs ?? []}
         selected={search.lang ?? null}
         onSelect={(c) => set({ lang: c ?? undefined })}
+        defaultOpen={false}
+        hideEmpty
+      />
+      <FacetGroup
+        title="Ton"
+        options={facets?.tones ?? []}
+        selected={search.tone ?? null}
+        onSelect={(c) => set({ tone: (c as Tone | null) ?? undefined })}
+        allLabel="Tous les tons"
         defaultOpen={false}
         hideEmpty
       />

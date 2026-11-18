@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '#/components/AppShell'
+import { CONFIDENCE, RELIABILITY, TONE } from '#/lib/trust'
 import { formatDateFr, SaveButton } from '#/features/articles/ArticleCard'
 import { getArticle, getMeta, type ArticleDetail, type Meta } from '#/lib/api'
 import { recordView } from '#/lib/library'
@@ -93,6 +94,7 @@ function ArticlePage() {
   const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
   const sensitive = a ? a.themes.filter((t) => SENSITIVE_NOTICE[t]) : []
   const corro = data ? CORROBORATION[data.corroboration.level] : null
+  const conf = data?.confidence ? CONFIDENCE[data.confidence.level] : null
   const followCmd = a
     ? `SUIVRE ${[a.provinces[0] ? provinceNames[a.provinces[0]] : '', a.themes[0] ? (themeLabels[a.themes[0]] ?? '').split(' ')[0].toLowerCase() : ''].filter(Boolean).join(' ')}`.trim()
     : ''
@@ -127,7 +129,7 @@ function ArticlePage() {
 
   const toc = [
     { href: '#apercu', label: 'Aperçu' },
-    { href: '#recoupement', label: `Recoupement${data ? ` · ${data.corroboration.count}` : ''}` },
+    { href: '#recoupement', label: `Confiance${data ? ` · ${data.confidence?.count ?? data.corroboration.count}` : ''}` },
     { href: '#fil', label: `Fil de l’histoire${data ? ` · ${data.story.length + 1}` : ''}` },
     { href: '#theme', label: `Même thème${data ? ` · ${data.related.length}` : ''}` },
   ]
@@ -199,13 +201,19 @@ function ArticlePage() {
             <>
               <div className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span className="rounded bg-[var(--paper-deep)] px-2 py-0.5 text-[var(--ink-body)]">{KIND_LABEL[a.source?.kind ?? ''] ?? 'Article'}</span>
-                {corro ? <span className={`rounded px-2 py-0.5 ${corro.tone}`}>{corro.label}</span> : null}
+                {conf ? <span className={`rounded px-2 py-0.5 ${conf.tone}`}>{conf.short}</span> : corro ? <span className={`rounded px-2 py-0.5 ${corro.tone}`}>{corro.label}</span> : null}
                 {a.sensitivity === 'high' ? <span className="rounded bg-[var(--warn-bg)] px-2 py-0.5 text-[var(--warn-ink)]">Sujet sensible</span> : null}
                 <time dateTime={date ?? undefined} className="text-[var(--ink-soft)]">{formatDateFr(date)}</time>
               </div>
               <h1 className="mt-4 text-[22px] font-semibold leading-9 tracking-tight">{a.title}</h1>
               <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-[var(--ink-soft)]">
                 <span>{sourceName}</span>
+                {a.tone ? (
+                  <span className="flex items-center gap-1.5" title="Ton du texte, calculé par lexique : il ne dit rien de la véracité">
+                    <span aria-hidden className={`inline-block h-1.5 w-1.5 rounded-full ${TONE[a.tone].dot}`} />
+                    {TONE[a.tone].label}
+                  </span>
+                ) : null}
                 {a.provinces.map((p) => (
                   <Link key={p} to="/articles" search={{ province: p }} className="no-underline hover:text-[var(--ink)] hover:underline">{provinceNames[p] ?? p}</Link>
                 ))}
@@ -230,6 +238,9 @@ function ArticlePage() {
                     <span className="text-[var(--ink-soft)]">
                       {sourceName}, {formatDateFr(date)}
                       {a.source?.authority ? ' · source d’autorité' : ''}
+                      {a.source?.credibility && a.source.credibility.reliability !== 'unrated'
+                        ? ` · fiabilité : ${a.source.credibility.reliabilityLabel.toLowerCase()}`
+                        : ''}
                     </span>
                   </span>
                 </div>
@@ -249,20 +260,39 @@ function ArticlePage() {
                 ) : null}
               </section>
 
-              {data && corro ? (
+              {data && data.confidence && conf ? (
                 <section id="recoupement" className="scroll-mt-24 border-t border-[var(--line)] pt-10 mt-12">
-                  <h2 className="text-xl font-semibold tracking-tight">Recoupement</h2>
+                  <h2 className="text-xl font-semibold tracking-tight">Indice de confiance</h2>
                   <p className="mt-3 text-[15px] leading-7 text-[var(--ink-soft)]">
-                    <span className={`mr-2 rounded px-2 py-0.5 text-[13px] ${corro.tone}`}>{corro.label}</span>
-                    {corro.text}
+                    <span className={`mr-2 rounded px-2 py-0.5 text-[13px] ${conf.tone}`}>{data.confidence.label}</span>
+                    {data.confidence.summary}
                   </p>
-                  <ul className="mt-4 flex flex-wrap gap-2">
-                    {data.corroboration.sources.map((s) => (
-                      <li key={s.id} className="rounded-full border border-[var(--line)] px-3 py-1 text-sm">{s.name}</li>
-                    ))}
-                  </ul>
-                  <p className="mt-3 text-xs text-[var(--ink-soft)]">
-                    Calcul : médias distincts ayant publié un article au titre proche dans les 10 jours autour de celui-ci.
+                  <table className="mt-5 w-full border-collapse text-sm">
+                    <caption className="sr-only">Médias qui rapportent ce fait</caption>
+                    <thead>
+                      <tr className="border-b border-[var(--line)] text-left text-[var(--ink-soft)]">
+                        <th className="py-2 font-medium">Média</th>
+                        <th className="py-2 font-medium">Fiabilité évaluée</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.confidence.sources.map((s) => (
+                        <tr key={s.id} className="border-b border-[var(--line)]">
+                          <td className="py-2.5">
+                            <Link to="/articles" search={{ source: s.id }} className="no-underline hover:underline">{s.name}</Link>
+                            {s.authority ? <span className="ml-2 text-xs text-[var(--ink-soft)]">institution</span> : null}
+                          </td>
+                          <td className="py-2.5">
+                            <span className={`rounded px-2 py-0.5 text-xs ${RELIABILITY[s.reliability].tone}`}>{RELIABILITY[s.reliability].label}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="mt-3 text-xs leading-5 text-[var(--ink-soft)]">
+                    Calcul : médias distincts ayant publié un article au titre proche dans les 10 jours, croisés avec
+                    l’évaluation de chaque média. L’indice décrit la couverture, pas la vérité du fait.{' '}
+                    <Link to="/medias" className="underline">Comment les médias sont évalués</Link>
                   </p>
                 </section>
               ) : null}
