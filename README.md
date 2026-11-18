@@ -12,10 +12,10 @@ alertes et questions **vocales sur WhatsApp**, note de veille hebdomadaire.
 |---|---|
 | `api/` | Symfony 7.4 CQRS — domaine, auth admin, crawler, OpenAPI |
 | `ml/` | FastAPI privé — embeddings, retrieval, LLM, OCR |
-| `frontend/` | TanStack Start + shadcn — Ask public + Admin (composants partagés) |
+| `frontend/` | TanStack Start + shadcn/ui — lecture publique, espace veille, administration (design Basango) |
 | `mobile/` | Expo — Ask mobile sur la même API |
 | `infra/` | Docker Compose (Postgres, Redis) |
-| `docs/` | Architecture |
+| `docs/` | Architecture ([`ARCHITECTURE.md`](docs/ARCHITECTURE.md)) et guide de veille |
 | `thesis/` | Mémoire |
 
 ## Flux
@@ -53,7 +53,22 @@ cd ../frontend && npm install && npm run dev
 cd ../mobile && npm install && npx expo start
 ```
 
-Pages : `/` (présentation), `/articles` (consultation publique), `/veille` (espace client), `/admin` (crawler, sources, corpus, alertes). Pas de chatbot web : les questions passent par WhatsApp.
+Pages : `/` (présentation), `/articles` (recherche plein texte et filtres), `/signaux`, `/acteurs`, `/provinces`,
+`/medias` (crédibilité), `/veille` (espace client), `/admin` (tableau de bord, crawler, crédibilité, rumeurs, alertes).
+Pas de chatbot web : les questions passent par WhatsApp.
+
+Après une mise à jour : `make migrate` puis `make enrich` (calcule le ton et le contexte des articles existants).
+
+## Qualité
+
+```bash
+make help          # toutes les commandes
+make api-test-db   # une fois : crée et migre la base <base>_test
+make test          # PHPUnit (unitaire + intégration PostgreSQL), pytest, Vitest
+make lint
+```
+
+La CI GitHub (`.github/workflows/quality.yml`) lance les mêmes vérifications à chaque push.
 
 Adresses : web `http://127.0.0.1:3000` · API `http://127.0.0.1:8080` · ML `http://127.0.0.1:8000`
 
@@ -62,3 +77,5 @@ Adresses : web `http://127.0.0.1:3000` · API `http://127.0.0.1:8080` · ML `htt
 - Afficher les liens et dates des articles retrouvés
 - Distinguer éléments trouvés / contradictoires / corpus insuffisant
 - Ne pas présenter une absence de source comme un verdict « faux »
+- Indice de confiance = couverture × crédibilité des médias, jamais un verdict de vérité
+- Médias non évalués par défaut ; chaque note est publique et justifiée

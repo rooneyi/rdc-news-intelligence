@@ -166,3 +166,28 @@ WhatsApp : servir l’API avec **PHP-FPM** (le traitement se fait après la rép
 | **Flux RSS** par province, thème, langue (pour radios et sites partenaires) | bouton « Flux RSS » sur `/articles` et `/signaux` | `GET /api/v1/rss?province=&theme=&lang=` |
 
 Variable optionnelle : `FRONTEND_BASE_URL` (défaut `http://localhost:3000`) pour les liens du flux RSS. Aucune migration nécessaire : tout est calculé à la lecture.
+
+## Confiance, crédibilité et ton
+
+| Fonction | Où | API |
+|---|---|---|
+| **Crédibilité des médias** : fiabilité (très fiable → non fiable), orientation, transparence, justification. Non évaluée par défaut. | `/medias` (public), `/admin/medias` (édition) | `GET /api/v1/sources`, `PUT /api/v1/admin/sources/{id}/credibility` |
+| **Indice de confiance** d’un article : médias distincts qui rapportent le fait × leur fiabilité (confirmé, recoupé, source unique, à vérifier) | fiche article | champ `confidence` de `GET /api/v1/articles/{id}` |
+| **Ton** (négatif, neutre, positif) par lexique français, kiswahili, lingala, sensible à la négation | filtre « Ton » sur `/articles`, fiche article, tableau de bord admin | `?tone=` sur `/api/v1/articles`, facette `tones` |
+| **Tableau de bord admin** : publications par jour, sources actives, provinces couvertes, part enrichie | `/admin` | `GET /api/v1/admin/activity?days=` |
+
+### Grille d’évaluation des médias
+
+- **Fiabilité** : corrections publiées, sources nommées, séparation faits / opinion, fausses informations relevées par des vérificateurs.
+- **Orientation** : proximité avec un parti, un gouvernement provincial, un groupe armé ou un intérêt économique ; équilibre des points de vue.
+- **Transparence** : propriétaire et direction connus, articles signés, contact publié, contenus sponsorisés signalés.
+
+Chaque note est publique et justifiée ; un média peut la contester. La note pondère l’indice de confiance, elle n’exclut jamais une source.
+
+### Limites du ton
+
+Le ton est calculé par lexique : il est explicable mais grossier. Un article sur une épidémie aura un ton négatif
+même s’il est rassurant. Il ne mesure ni la vérité ni la gravité des faits. Les lexiques (`ml/app/services/rdc/tone.py`)
+sont des graines à faire relire par des locuteurs.
+
+Après la migration du ton, lancer `make enrich` pour calculer le ton des articles existants.
