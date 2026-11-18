@@ -1,57 +1,64 @@
 # RDC News Intelligence
 
-Une plateforme intelligente d'agrégation d'actualités et de recommandation sémantique conçue pour réduire la surcharge d'information et lutter contre la désinformation en République Démocratique du Congo (RDC).
+Plateforme de veille médiatique et d’aide à la vérification sur l’actualité en République démocratique du Congo :
+fil classé par **province** (26) et **thème**, questions **sur WhatsApp** en **français, kiswahili, lingala, tshiluba ou kikongo**,
+alertes et questions **vocales sur WhatsApp**, note de veille hebdomadaire.
 
----
+→ Présentation produit, mise en route et limites : [`docs/VEILLE_RDC.md`](docs/VEILLE_RDC.md)
 
-## Technologies utilisées
+## Structure
 
-### Backend & API
-- **FastAPI (Python)** : Moteur principal de traitement IA et Webhooks.
-- **PostgreSQL + pgvector** : Base de données relationnelle et vectorielle.
-- **Mistral-7B (Ollama)** : Modèle de langage local pour le RAG.
+| Dossier | Rôle |
+|---|---|
+| `api/` | Symfony 7.4 CQRS — domaine, auth admin, crawler, OpenAPI |
+| `ml/` | FastAPI privé — embeddings, retrieval, LLM, OCR |
+| `frontend/` | TanStack Start + shadcn — Ask public + Admin (composants partagés) |
+| `mobile/` | Expo — Ask mobile sur la même API |
+| `infra/` | Docker Compose (Postgres, Redis) |
+| `docs/` | Architecture |
+| `thesis/` | Mémoire |
 
-### Frontend
-- **Next.js 15 & React** : Interface utilisateur moderne.
-- **TailwindCSS** : Design premium et réactif (bleu nuit, bleu clair, blanc).
+## Flux
 
----
-
-## Architecture du Système
-
-Le système est piloté par des événements et des messages :
-1. **Collecte (Crawler)** : Récupère les articles des sources officielles (ex: Radio Okapi).
-2. **Indexation** : Vectorise le texte (Embeddings) et le stocke dans pgvector.
-3. **Moteur RAG** : Utilise Mistral-7B pour répondre aux questions en croisant les faits du corpus.
-4. **Interfaces** : Web, WhatsApp et Telegram (via Webhooks).
-
----
-
-## Structure du Projet
-
-- `ai-service/` : Moteur sémantique Python, traitement IA et orchestrateur RAG.
-- `frontend/` : Application Web Next.js.
-- `docs/` : Documentation technique et modélisations UML (Draw.io).
-
----
-
-## Guide de Démarrage Rapide
-
-### Lancement global (Dev)
-Depuis la racine du projet, exécutez :
-
-```bash
-bash scripts/dev-all.sh
+```text
+Web / Mobile / WhatsApp → api (Symfony) → ml (/internal/v1/*)
+                   ↘ crawler PHP (RSS auto + HTML) → articles → index ML + contexte RDC → alertes
 ```
 
-Ce script démarre :
-- **Frontend** : [http://localhost:3000](http://localhost:3000)
-- **Service IA (FastAPI)** : [http://localhost:8000](http://localhost:8000)
+Le navigateur n’appelle jamais Python.
 
-### Configuration
-Les variables d'environnement (Tokens Telegram/WhatsApp, URL DB) doivent être configurées dans `ai-service/.env`.
+## Démarrage local
 
----
+```bash
+# Infra
+cd infra && docker compose up -d
 
-## Impact et Apport
-Contrairement aux IA généralistes (ChatGPT/Perplexity), ce système est **bridé sur un corpus local validé**, évitant les hallucinations sur l'actualité congolaise et offrant un outil de Fact-Checking précis en temps réel dans les groupes de messagerie.
+# API
+cd ../api && composer install
+# Configurer .env : DATABASE_URL, ML_SERVICE_BASE_URL, ML_INTERNAL_TOKEN, ADMIN_API_TOKEN
+php bin/console doctrine:migrations:migrate -n
+php -S 127.0.0.1:8080 -t public
+
+# ML
+cd ../ml && python -m venv .venv
+# activer .venv, puis :
+pip install -r requirements.txt
+# ML_INTERNAL_TOKEN identique à api/.env
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+# Frontend
+cd ../frontend && npm install && npm run dev
+
+# Mobile (optionnel)
+cd ../mobile && npm install && npx expo start
+```
+
+Pages : `/` (présentation), `/articles` (consultation publique), `/veille` (espace client), `/admin` (crawler, sources, corpus, alertes). Pas de chatbot web : les questions passent par WhatsApp.
+
+Adresses : web `http://127.0.0.1:3000` · API `http://127.0.0.1:8080` · ML `http://127.0.0.1:8000`
+
+## Principes
+
+- Afficher les liens et dates des articles retrouvés
+- Distinguer éléments trouvés / contradictoires / corpus insuffisant
+- Ne pas présenter une absence de source comme un verdict « faux »
