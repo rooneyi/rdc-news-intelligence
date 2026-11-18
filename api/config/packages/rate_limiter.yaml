@@ -1,0 +1,11 @@
+framework:
+    rate_limiter:
+        checks:
+            policy: sliding_window
+            limit: 30
+            interval: '1 minute'
+        # Par conversation WhatsApp (identifiant haché) : protège le modèle et le forfait Whapi.
+        whatsapp:
+            policy: sliding_window
+            limit: 12
+            interval: '10 minutes'

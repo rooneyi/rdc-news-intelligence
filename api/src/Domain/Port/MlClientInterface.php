@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Port;
+
+use App\Domain\Article\Article;
+use Symfony\Component\HttpFoundation\Response;
+
+interface MlClientInterface
+{
+    /**
+     * Streams NDJSON RAG response for a user query.
+     */
+    /**
+     * @param list<string> $provinces filtre strict optionnel (veille)
+     * @param list<string> $themes    filtre strict optionnel (veille)
+     */
+    public function streamCheck(string $query, int $topK = 5, string $channel = 'web', array $provinces = [], array $themes = []): Response;
+
+    /**
+     * Ask ML to index an ingested article (embeddings + vector store).
+     *
+     * @return array{status: string, id?: int|string}
+     */
+    public function indexArticle(Article $article): array;
+
+    /**
+     * Réponse RAG complète (non streamée) pour WhatsApp et les résumés.
+     *
+     * @param list<string> $provinces
+     * @param list<string> $themes
+     *
+     * @return array{summary?: string, sources?: list<array<string, mixed>>, context?: array<string, mixed>, error?: string}
+     */
+    public function generate(string $query, int $topK = 3, string $channel = 'whatsapp', array $provinces = [], array $themes = []): array;
+
+    /**
+     * Langue, provinces, thèmes et sensibilité d'un texte.
+     *
+     * @return array<string, mixed>
+     */
+    public function enrich(string $title, string $content = '', bool $isQuery = false): array;
+
+    /**
+     * Message vocal → texte (faster-whisper côté ML).
+     *
+     * @return array{text?: string, language?: string, language_probability?: float, duration?: float, context?: array<string, mixed>|null, error?: string}
+     */
+    public function transcribe(string $audio, string $filename = 'voice.ogg', ?string $languageHint = null): array;
+}

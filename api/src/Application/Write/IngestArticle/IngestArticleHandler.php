@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Write\IngestArticle;
+
+use App\Application\Veille\AlertDispatcher;
+use App\Domain\Article\Article;
+use App\Domain\Article\ArticleRepository;
+use App\Domain\Port\MlClientInterface;
+use Psr\Log\LoggerInterface;
+
+final class IngestArticleHandler
+{
+    public function __construct(
+        private readonly ArticleRepository $articles,
+        private readonly MlClientInterface $mlClient,
+        private readonly AlertDispatcher $alerts,
+        private readonly LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @return array{status: string, article?: Article, reason?: string, alerts?: int}
+     */
+    public function __invoke(IngestArticleCommand $command): array
+    {
+        $article = Article::create(
+            $command->title,
+            $command->content,
+            $command->sourceId,
+            $command->link,
+            $command->categories,
+            $command->image,
+            $command->publishedAt,
+            null,
+            $command->sourceLang,
+        );
+
+        if (null !== $article->link() && null !== $this->articles->findByLink($article->link())) {
+            return ['status' => 'skipped', 'reason' => 'link_exists'];
+        }
+        if (null !== $this->articles->findByHash($article->hash())) {
+            return ['status' => 'skipped', 'reason' => 'hash_exists'];
+        }
+
+        $saved = $this->articles->save($article);
+        $alerts = 0;
+
+        if ($command->indexInMl) {
+            // L'indexation renvoie aussi le contexte RDC (langue, provinces, thèmes).
+            $result = $this->mlClient->indexArticle($saved);
+            $context = is_array($result['context'] ?? null) ? $result['context'] : null;
+            if (null === $context) {
+                $context = $this->mlClient->enrich($saved->title(), $saved->content());
+            }
+            if ([] !== ($context ?? [])) {
+                $saved->applyContext($context);
+                $this->articles->updateContext($saved);
+                try {
+                    $alerts = $this->alerts->dispatch($saved);
+                } catch (\Throwable $e) {
+                    // Une alerte en échec ne doit jamais bloquer la collecte.
+                    $this->logger->error('[Veille] alertes en échec', ['error' => $e->getMessage()]);
+                }
+            }
+        }
+
+        return ['status' => 'saved', 'article' => $saved, 'alerts' => $alerts];
+    }
+}

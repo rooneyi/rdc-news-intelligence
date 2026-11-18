@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Veille;
+
+use App\Domain\Article\Article;
+use App\Domain\Rdc\RdcCatalog;
+use App\Domain\Veille\VeilleReadModel;
+
+/**
+ * Relie un article aux autres articles qui racontent la même histoire.
+ *
+ * - « Fil de l'histoire » : articles proches dans le temps (±10 jours) dont le titre partage assez de
+ *   mots significatifs (similarité de Jaccard sur les mots de 4 lettres et plus, hors mots vides),
+ *   avec un bonus si la province est la même.
+ * - « Recoupement » : nombre de sources distinctes dans ce fil. Une information reprise par un seul
+ *   média n'est pas fausse pour autant, mais elle n'est pas encore recoupée.
+ * - « Même thème » : articles récents de même province et même thème, hors fil de l'histoire.
+ *
+ * Méthode volontairement simple et explicable ; seuils réglables ici.
+ */
+final class StoryMatcher
+{
+    private const WINDOW_DAYS = 10;
+    private const STORY_THRESHOLD = 0.28;
+    private const STOPWORDS = [
+        'avec', 'dans', 'pour', 'sans', 'sous', 'vers', 'chez', 'entre', 'contre', 'apres', 'avant', 'depuis', 'pendant',
+        'leur', 'leurs', 'cette', 'ces', 'sont', 'etre', 'fait', 'font', 'plus', 'moins', 'tres', 'tout', 'tous', 'toute',
+        'selon', 'aussi', 'mais', 'donc', 'alors', 'encore', 'deja', 'dont', 'elle', 'elles', 'nous', 'vous', 'ils',
+        'rdc', 'congo', 'republique', 'democratique', 'congolais', 'congolaise', 'kinshasa', 'province', 'ville',
+        'nouveau', 'nouvelle', 'nouveaux', 'premier', 'premiere', 'jour', 'jours', 'semaine', 'mois', 'annee',
+        'the', 'with', 'from', 'that', 'this', 'have', 'were', 'about', 'after', 'over',
+        'kwenye', 'katika', 'kwamba', 'ambao', 'hiyo', 'mpaka',
+    ];
+
+    public function __construct(private readonly VeilleReadModel $read)
+    {
+    }
+
+    /**
+     * @return array{story: list<array{article: Article, score: float}>, related: list<Article>, sources: list<string>}
+     */
+    public function around(Article $article): array
+    {
+        $date = $article->publishedAtDate();
+        $candidates = $this->read->between(
+            $date->modify('-'.self::WINDOW_DAYS.' days'),
+            $date->modify('+'.self::WINDOW_DAYS.' days'),
+            (int) $article->id(),
+            400,
+        );
+        $mine = self::tokens($article->title());
+
+        $story = [];
+        $related = [];
+        foreach ($candidates as $c) {
+            $score = self::jaccard($mine, self::tokens($c->title()));
+            if ([] !== array_intersect($article->provinces(), $c->provinces())) {
+                $score += 0.08;
+            }
+            if ($score >= self::STORY_THRESHOLD) {
+                $story[] = ['article' => $c, 'score' => round(min(1.0, $score), 2)];
+            } elseif (
+                [] !== array_intersect($article->themes(), $c->themes())
+                && ([] === $article->provinces() || [] !== array_intersect($article->provinces(), $c->provinces()))
+            ) {
+                $related[] = $c;
+            }
+        }
+        usort($story, static fn ($a, $b) => $a['article']->publishedAtDate() <=> $b['article']->publishedAtDate());
+        $story = array_slice($story, 0, 15);
+
+        $sources = [];
+        foreach (array_merge([$article], array_map(static fn ($s) => $s['article'], $story)) as $a) {
+            if (null !== $a->sourceId() && !in_array($a->sourceId(), $sources, true)) {
+                $sources[] = $a->sourceId();
+            }
+        }
+
+        return ['story' => $story, 'related' => array_slice($related, 0, 3), 'sources' => $sources];
+    }
+
+    /** @return list<string> */
+    public static function tokens(string $text): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', RdcCatalog::fold($text)) ?: [];
+        $out = [];
+        foreach ($words as $w) {
+            $w = str_replace('-', '', $w);
+            if (mb_strlen($w) >= 4 && !in_array($w, self::STOPWORDS, true)) {
+                $out[$w] = true;
+            }
+        }
+
+        return array_keys($out);
+    }
+
+    /**
+     * @param list<string> $a
+     * @param list<string> $b
+     */
+    public static function jaccard(array $a, array $b): float
+    {
+        if ([] === $a || [] === $b) {
+            return 0.0;
+        }
+        $inter = count(array_intersect($a, $b));
+
+        return $inter / (count($a) + count($b) - $inter);
+    }
+}

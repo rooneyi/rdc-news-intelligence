@@ -1,0 +1,353 @@
+{
+  "_doc": "Catalogue de sources RDC. Section 'auto' : le crawler cherche le flux RSS/Atom (link rel=alternate, /feed, /rss), sinon lit la page en HTML. feedUrl force un flux. kind : media | media_eco | factcheck | officiel | onu | sante_autorite | international. coverage : 'national' ou codes province séparés par des virgules. Tester toutes les sources : php bin/console app:sources:check",
+  "sources": {
+    "auto": [
+      {
+        "sourceId": "radiookapi",
+        "name": "Radio Okapi",
+        "url": "https://www.radiookapi.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "actualite_cd",
+        "name": "Actualite.cd",
+        "url": "https://actualite.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "7sur7_cd",
+        "name": "7sur7.cd",
+        "url": "https://7sur7.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "mediacongo",
+        "name": "Mediacongo",
+        "url": "https://www.mediacongo.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "politico_cd",
+        "name": "Politico.cd",
+        "url": "https://www.politico.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "opinion_info",
+        "name": "Opinion-info",
+        "url": "https://opinion-info.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "acp_cd",
+        "name": "Agence congolaise de presse (ACP)",
+        "url": "https://acp.cd/",
+        "sourceLang": "fr",
+        "kind": "officiel",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "digitalcongo",
+        "name": "Digitalcongo",
+        "url": "https://www.digitalcongo.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "actu30",
+        "name": "Actu30",
+        "url": "https://actu30.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "lepotentiel",
+        "name": "Le Potentiel",
+        "url": "https://lepotentielonline.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "laprosperite",
+        "name": "La Prospérité",
+        "url": "https://laprosperiteonline.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "ouragan_cd",
+        "name": "Ouragan.cd",
+        "url": "https://ouragan.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "mbote_cd",
+        "name": "Mbote",
+        "url": "https://mbote.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "infos27",
+        "name": "Infos27",
+        "url": "https://infos27.cd/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "zoom_eco",
+        "name": "Zoom Eco",
+        "url": "https://zoom-eco.net/",
+        "sourceLang": "fr",
+        "kind": "media_eco",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "deskeco",
+        "name": "Deskeco",
+        "url": "https://deskeco.com/",
+        "sourceLang": "fr",
+        "kind": "media_eco",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "radio_maendeleo",
+        "name": "Radio Maendeleo (Bukavu)",
+        "url": "https://www.radiomaendeleo.info/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "SK",
+        "enabled": true
+      },
+      {
+        "sourceId": "kivu_morning_post",
+        "name": "Kivu Morning Post",
+        "url": "https://kivumorningpost.com/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "NK,SK",
+        "enabled": true
+      },
+      {
+        "sourceId": "benilubero",
+        "name": "Beni-Lubero Online",
+        "url": "https://benilubero.com/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "NK",
+        "enabled": true
+      },
+      {
+        "sourceId": "habarirdc",
+        "name": "Habari RDC",
+        "url": "https://habarirdc.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "NK,SK,IT",
+        "enabled": true
+      },
+      {
+        "sourceId": "kis24",
+        "name": "Kis24 (Kisangani)",
+        "url": "https://kis24.info/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "TO,BU,HU",
+        "enabled": true
+      },
+      {
+        "sourceId": "congoprofond",
+        "name": "Congo Profond (Kasaï)",
+        "url": "https://congoprofond.net/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "KS,KE,KO,LO,SA",
+        "enabled": true
+      },
+      {
+        "sourceId": "bukavu_online",
+        "name": "Bukavu Online",
+        "url": "https://bukavuonline.com/",
+        "sourceLang": "fr",
+        "kind": "media",
+        "coverage": "SK",
+        "enabled": false,
+        "note": "À tester avec app:sources:check avant activation"
+      },
+      {
+        "sourceId": "congocheck",
+        "name": "Congo Check",
+        "url": "https://congocheck.net/",
+        "sourceLang": "fr",
+        "kind": "factcheck",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "bbc_swahili",
+        "name": "BBC Swahili",
+        "url": "https://www.bbc.com/swahili",
+        "sourceLang": "sw",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://feeds.bbci.co.uk/swahili/rss.xml"
+      },
+      {
+        "sourceId": "voa_swahili",
+        "name": "VOA Swahili",
+        "url": "https://www.voaswahili.com/",
+        "sourceLang": "sw",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "dw_kiswahili",
+        "name": "DW Kiswahili",
+        "url": "https://www.dw.com/sw/",
+        "sourceLang": "sw",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "rfi_kiswahili",
+        "name": "RFI Kiswahili",
+        "url": "https://www.rfi.fr/sw/",
+        "sourceLang": "sw",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://www.rfi.fr/sw/rss"
+      },
+      {
+        "sourceId": "rfi_afrique",
+        "name": "RFI Afrique",
+        "url": "https://www.rfi.fr/fr/afrique/",
+        "sourceLang": "fr",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://www.rfi.fr/fr/afrique/rss"
+      },
+      {
+        "sourceId": "france24_afrique",
+        "name": "France 24 Afrique",
+        "url": "https://www.france24.com/fr/afrique/",
+        "sourceLang": "fr",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://www.france24.com/fr/afrique/rss"
+      },
+      {
+        "sourceId": "un_news_afrique",
+        "name": "ONU Info — Afrique",
+        "url": "https://news.un.org/fr/news/region/africa",
+        "sourceLang": "fr",
+        "kind": "onu",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://news.un.org/feed/subscribe/fr/news/region/africa/feed/rss.xml"
+      },
+      {
+        "sourceId": "bbc_africa",
+        "name": "BBC Africa",
+        "url": "https://www.bbc.com/news/world/africa",
+        "sourceLang": "en",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://feeds.bbci.co.uk/news/world/africa/rss.xml"
+      },
+      {
+        "sourceId": "guardian_africa",
+        "name": "The Guardian — Africa",
+        "url": "https://www.theguardian.com/world/africa",
+        "sourceLang": "en",
+        "kind": "international",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://www.theguardian.com/world/africa/rss"
+      },
+      {
+        "sourceId": "reliefweb_cod",
+        "name": "ReliefWeb — RDC (OCHA)",
+        "url": "https://reliefweb.int/country/cod",
+        "sourceLang": "en",
+        "kind": "onu",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://reliefweb.int/country/cod/rss.xml"
+      },
+      {
+        "sourceId": "monusco",
+        "name": "MONUSCO",
+        "url": "https://monusco.unmissions.org/",
+        "sourceLang": "fr",
+        "kind": "onu",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "oms_rdc",
+        "name": "OMS — RDC",
+        "url": "https://www.afro.who.int/countries/democratic-republic-of-congo/news",
+        "sourceLang": "fr",
+        "kind": "sante_autorite",
+        "coverage": "national",
+        "enabled": true
+      },
+      {
+        "sourceId": "ceni",
+        "name": "CENI",
+        "url": "https://www.ceni.cd/",
+        "sourceLang": "fr",
+        "kind": "officiel",
+        "coverage": "national",
+        "enabled": false,
+        "note": "Site parfois indisponible : activer après test"
+      }
+    ],
+    "html": [],
+    "wordpress": [],
+    "rss": []
+  }
+}

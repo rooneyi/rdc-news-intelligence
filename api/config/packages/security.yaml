@@ -1,0 +1,49 @@
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    providers:
+        admin_provider:
+            memory:
+                users:
+                    admin: { password: null, roles: ['ROLE_ADMIN'] }
+
+    firewalls:
+        dev:
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+        admin_api:
+            pattern: ^/api/v1/admin
+            lazy: true
+            provider: admin_provider
+            custom_authenticators:
+                - App\Infrastructure\Security\AdminTokenAuthenticator
+            entry_point: App\Infrastructure\Security\AdminTokenAuthenticator
+        veille_api:
+            pattern: ^/api/v1/veille
+            lazy: true
+            stateless: true
+            provider: admin_provider
+            custom_authenticators:
+                - App\Infrastructure\Security\VeilleTokenAuthenticator
+            entry_point: App\Infrastructure\Security\VeilleTokenAuthenticator
+        main:
+            lazy: true
+            provider: admin_provider
+            security: false
+
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_ANALYST]
+
+    access_control:
+        - { path: ^/api/v1/admin, roles: ROLE_ADMIN }
+        - { path: ^/api/v1/veille, roles: ROLE_ANALYST }
+
+when@test:
+    security:
+        password_hashers:
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4
+                time_cost: 3
+                memory_cost: 10

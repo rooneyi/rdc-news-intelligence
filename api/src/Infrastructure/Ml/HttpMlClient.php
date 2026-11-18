@@ -1,0 +1,218 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Infrastructure\Ml;
+
+use App\Domain\Article\Article;
+use App\Domain\Port\MlClientInterface;
+use JsonException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+final class HttpMlClient implements MlClientInterface
+{
+    public function __construct(
+        private readonly HttpClientInterface $httpClient,
+        #[Autowire('%env(ML_SERVICE_BASE_URL)%')]
+        private readonly string $mlBaseUrl,
+        #[Autowire('%env(ML_INTERNAL_TOKEN)%')]
+        private readonly string $internalToken,
+    ) {
+    }
+
+    public function streamCheck(string $query, int $topK = 5, string $channel = 'web', array $provinces = [], array $themes = []): Response
+    {
+        try {
+            $upstream = $this->httpClient->request(
+                'POST',
+                rtrim($this->mlBaseUrl, '/').'/internal/v1/generate/stream',
+                [
+                    'headers' => $this->headers(),
+                    'json' => [
+                        'query' => $query,
+                        'top_k' => $topK,
+                        'channel' => $channel,
+                        'provinces' => $provinces,
+                        'themes' => $themes,
+                    ],
+                    'timeout' => 600, // délai d'inactivité : 0 provoquait une coupure immédiate du flux
+                    'max_duration' => 1200,
+                ],
+            );
+            $statusCode = $upstream->getStatusCode();
+        } catch (TransportExceptionInterface) {
+            return new JsonResponse(
+                ['error' => 'Le service de recherche est momentanément indisponible.'],
+                Response::HTTP_BAD_GATEWAY,
+            );
+        }
+
+        if (Response::HTTP_OK !== $statusCode) {
+            $upstreamBody = $upstream->getContent(false);
+            try {
+                $decoded = json_decode($upstreamBody, true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                $decoded = null;
+            }
+            $message = is_array($decoded)
+                ? ($decoded['detail'] ?? $decoded['error'] ?? null)
+                : null;
+
+            return new JsonResponse(
+                ['error' => is_string($message) ? $message : 'Le service de recherche n’a pas pu traiter la demande.'],
+                $statusCode >= 400 && $statusCode < 600 ? $statusCode : Response::HTTP_BAD_GATEWAY,
+            );
+        }
+
+        return new StreamedResponse(
+            function () use ($upstream): void {
+                if (function_exists('set_time_limit')) {
+                    @set_time_limit(0);
+                }
+
+                try {
+                    foreach ($this->httpClient->stream($upstream) as $chunk) {
+                        if ($chunk->isTimeout()) {
+                            continue;
+                        }
+                        $content = $chunk->getContent();
+                        if ('' === $content) {
+                            continue;
+                        }
+                        echo $content;
+                        if (ob_get_level() > 0) {
+                            @ob_flush();
+                        }
+                        flush();
+                    }
+                } catch (TransportExceptionInterface) {
+                    $event = json_encode(
+                        ['type' => 'error', 'message' => 'La connexion au service de recherche a été interrompue.'],
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                    );
+                    echo ($event ?: '{"type":"error"}')."\n";
+                    flush();
+                }
+            },
+            Response::HTTP_OK,
+            [
+                'Content-Type' => 'application/x-ndjson; charset=utf-8',
+                'Cache-Control' => 'no-cache, no-transform',
+                'X-Accel-Buffering' => 'no',
+            ],
+        );
+    }
+
+    public function indexArticle(Article $article): array
+    {
+        try {
+            $response = $this->httpClient->request(
+                'POST',
+                rtrim($this->mlBaseUrl, '/').'/internal/v1/index',
+                [
+                    'headers' => $this->headers(),
+                    'json' => [
+                        'id' => $article->id(),
+                        'title' => $article->title(),
+                        'content' => $article->content(),
+                        'source_id' => $article->sourceId(),
+                        'link' => $article->link(),
+                        'hash' => $article->hash()->value,
+                        'categories' => $article->categories(),
+                        'image' => $article->image(),
+                        'published_at' => $article->publishedAt(),
+                    ],
+                    'timeout' => 60,
+                ],
+            );
+
+            return $response->toArray(false);
+        } catch (TransportExceptionInterface|\Throwable) {
+            return ['status' => 'error', 'message' => 'indexation_indisponible'];
+        }
+    }
+
+    public function generate(string $query, int $topK = 3, string $channel = 'whatsapp', array $provinces = [], array $themes = []): array
+    {
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/generate', [
+                'headers' => $this->headers(),
+                'json' => [
+                    'query' => $query,
+                    'top_k' => $topK,
+                    'channel' => $channel,
+                    'provinces' => $provinces,
+                    'themes' => $themes,
+                ],
+                'timeout' => 30,
+                'max_duration' => 600,
+            ]);
+            $data = $response->toArray(false);
+            if ($response->getStatusCode() >= 400) {
+                return ['error' => (string) ($data['detail'] ?? 'génération indisponible')];
+            }
+
+            return $data;
+        } catch (\Throwable) {
+            return ['error' => 'service_indisponible'];
+        }
+    }
+
+    public function enrich(string $title, string $content = '', bool $isQuery = false): array
+    {
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/enrich', [
+                'headers' => $this->headers(),
+                'json' => ['title' => $title, 'content' => mb_substr($content, 0, 20000), 'is_query' => $isQuery],
+                'timeout' => 20,
+            ]);
+
+            return $response->getStatusCode() < 400 ? $response->toArray(false) : [];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    public function transcribe(string $audio, string $filename = 'voice.ogg', ?string $languageHint = null): array
+    {
+        $boundary = 'rdc'.bin2hex(random_bytes(8));
+        $body = "--$boundary\r\n"
+            .'Content-Disposition: form-data; name="file"; filename="'.addslashes($filename)."\"\r\n"
+            ."Content-Type: application/octet-stream\r\n\r\n"
+            .$audio."\r\n--$boundary--\r\n";
+        $url = rtrim($this->mlBaseUrl, '/').'/internal/v1/transcribe';
+        if (null !== $languageHint && '' !== $languageHint) {
+            $url .= '?language='.rawurlencode($languageHint);
+        }
+        try {
+            $response = $this->httpClient->request('POST', $url, [
+                'headers' => $this->headers() + ['Content-Type' => 'multipart/form-data; boundary='.$boundary],
+                'body' => $body,
+                'timeout' => 30,
+                'max_duration' => 300,
+            ]);
+            $data = $response->toArray(false);
+            if ($response->getStatusCode() >= 400) {
+                return ['error' => (string) ($data['detail'] ?? 'transcription indisponible')];
+            }
+
+            return $data;
+        } catch (\Throwable) {
+            return ['error' => 'service_indisponible'];
+        }
+    }
+
+    /** @return array<string, string> */
+    private function headers(): array
+    {
+        return [
+            'X-Internal-Token' => $this->internalToken,
+            'Accept' => 'application/json',
+        ];
+    }
+}

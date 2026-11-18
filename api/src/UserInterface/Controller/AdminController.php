@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Controller;
+
+use App\Application\Read\GetAdminOverview\GetAdminOverviewHandler;
+use App\Application\Read\GetAdminOverview\GetAdminOverviewQuery;
+use App\Application\Read\GetCrawlerStatus\GetCrawlerStatusHandler;
+use App\Application\Read\GetCrawlerStatus\GetCrawlerStatusQuery;
+use App\Application\Read\ListCorpusStats\ListCorpusStatsHandler;
+use App\Application\Read\ListCorpusStats\ListCorpusStatsQuery;
+use App\Application\Write\RunCrawl\RunCrawlCommand;
+use App\Application\Write\RunCrawl\RunCrawlHandler;
+use JsonException;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+#[IsGranted('ROLE_ADMIN')]
+final class AdminController
+{
+    public function __construct(
+        private readonly GetAdminOverviewHandler $overview,
+        private readonly GetCrawlerStatusHandler $crawlerStatus,
+        private readonly ListCorpusStatsHandler $corpus,
+        private readonly RunCrawlHandler $runCrawl,
+    ) {
+    }
+
+    #[Route('/api/v1/admin/overview', name: 'api_v1_admin_overview', methods: ['GET'])]
+    public function overview(): JsonResponse
+    {
+        return new JsonResponse(($this->overview)(new GetAdminOverviewQuery()));
+    }
+
+    #[Route('/api/v1/admin/crawler', name: 'api_v1_admin_crawler_status', methods: ['GET'])]
+    public function crawlerStatus(): JsonResponse
+    {
+        return new JsonResponse(($this->crawlerStatus)(new GetCrawlerStatusQuery()));
+    }
+
+    #[Route('/api/v1/admin/crawler/run', name: 'api_v1_admin_crawler_run', methods: ['POST'])]
+    public function crawlerRun(Request $request): JsonResponse
+    {
+        try {
+            $payload = [] === $request->getContent() ? [] : $request->toArray();
+        } catch (JsonException) {
+            return new JsonResponse(['error' => 'JSON invalide'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $limit = isset($payload['limit']) && is_numeric($payload['limit']) ? (int) $payload['limit'] : 50;
+        $sourceId = isset($payload['sourceId']) && is_string($payload['sourceId']) ? $payload['sourceId'] : null;
+
+        $result = ($this->runCrawl)(new RunCrawlCommand($limit, $sourceId));
+        $status = 'completed' === ($result['status'] ?? '') ? Response::HTTP_OK : (
+            'busy' === ($result['status'] ?? '') ? Response::HTTP_CONFLICT : Response::HTTP_BAD_GATEWAY
+        );
+
+        return new JsonResponse($result, $status);
+    }
+
+    #[Route('/api/v1/admin/corpus', name: 'api_v1_admin_corpus', methods: ['GET'])]
+    public function corpus(): JsonResponse
+    {
+        return new JsonResponse(($this->corpus)(new ListCorpusStatsQuery()));
+    }
+}

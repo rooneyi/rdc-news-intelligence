@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+parameters:
+    veille_default_max_per_hour: 6
+    whatsapp_allow_groups: false
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Domain/'
+            - '../src/Infrastructure/Persistence/Doctrine/Entity/'
+            - '../src/Kernel.php'
+
+    App\Domain\Article\ArticleRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineArticleRepository'
+    App\Domain\Check\CheckStore: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCheckStore'
+    App\Domain\Crawl\CrawlJobRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCrawlJobRepository'
+    App\Domain\Source\SourceRepository: '@App\Infrastructure\Source\JsonSourceRepository'
+    App\Domain\Port\MlClientInterface: '@App\Infrastructure\Ml\HttpMlClient'
+    App\Domain\Shared\Clock: '@App\Infrastructure\Shared\SystemClock'
+    App\Domain\Veille\WatchRuleRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineWatchRuleRepository'
+    App\Domain\Veille\AlertLog: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineAlertLog'
+    App\Domain\Veille\VeilleReadModel: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineVeilleReadModel'
+    App\Domain\Veille\Notifier: '@App\Infrastructure\Veille\ChannelNotifier'
