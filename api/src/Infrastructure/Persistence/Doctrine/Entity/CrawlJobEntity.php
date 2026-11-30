@@ -9,6 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'crawl_jobs')]
+#[ORM\Index(name: 'crawl_jobs_status_idx', columns: ['status'])]
 class CrawlJobEntity
 {
     #[ORM\Id]
@@ -36,6 +37,12 @@ class CrawlJobEntity
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $endedAt = null;
+
+    #[ORM\Column(length: 100, nullable: true)]
+    private ?string $sourceId = null;
+
+    #[ORM\Column(name: '`trigger`', length: 16, options: ['default' => 'manuel'])]
+    private string $trigger = 'manuel';
 
     public function __construct()
     {

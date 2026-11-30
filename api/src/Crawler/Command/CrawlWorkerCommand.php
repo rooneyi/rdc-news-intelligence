@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Crawler\Command;
+
+use App\Application\Crawl\CrawlQueue;
+use App\Application\Enrichment\ArticleEnricher;
+use App\Crawler\CrawlRunner;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * Worker de collecte, à laisser tourner (service « crawler » de Docker) :
+ * 1. exécute les collectes demandées depuis l'administration ;
+ * 2. lance une collecte planifiée toutes les N minutes ;
+ * 3. entre deux collectes, rattrape l'enrichissement et les vecteurs manquants (service ML).
+ */
+#[AsCommand(name: 'app:crawler:worker', description: 'Collecte en continu : file de l’administration, collecte planifiée, rattrapage ML')]
+final class CrawlWorkerCommand extends Command
+{
+    private bool $stop = false;
+
+    public function __construct(
+        private readonly CrawlQueue $queue,
+        private readonly CrawlRunner $runner,
+        private readonly ArticleEnricher $enricher,
+        private readonly ManagerRegistry $doctrine,
+        private readonly LoggerInterface $logger,
+    ) {
+        parent::__construct();
+    }
+
+    protected function configure(): void
+    {
+        $this
+            ->addOption('interval', null, InputOption::VALUE_REQUIRED, 'Minutes entre deux collectes planifiées (0 = jamais)', '30')
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Articles max par collecte planifiée', '50')
+            ->addOption('enrich-batch', null, InputOption::VALUE_REQUIRED, 'Articles passés au ML entre deux tours (0 = jamais)', '25')
+            ->addOption('sleep', null, InputOption::VALUE_REQUIRED, 'Secondes d’attente quand il n’y a rien à faire', '10')
+            ->addOption('once', null, InputOption::VALUE_NONE, 'Un seul tour (tests, cron)');
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        $interval = max(0, (int) $input->getOption('interval'));
+        $limit = max(1, (int) $input->getOption('limit'));
+        $batch = max(0, (int) $input->getOption('enrich-batch'));
+        $sleep = max(1, (int) $input->getOption('sleep'));
+        $once = (bool) $input->getOption('once');
+
+        if (function_exists('pcntl_signal')) {
+            pcntl_async_signals(true);
+            $handler = function (): void {
+                $this->stop = true;
+            };
+            pcntl_signal(SIGTERM, $handler);
+            pcntl_signal(SIGINT, $handler);
+        }
+
+        $output->writeln(sprintf('Worker démarré : collecte planifiée toutes les %s, %d articles max.', $interval > 0 ? $interval.' min' : '— (désactivée)', $limit));
+        if ($recovered = $this->queue->recoverStale()) {
+            $output->writeln(sprintf('%d collecte(s) interrompue(s) marquée(s) en échec.', $recovered));
+        }
+
+        do {
+            $worked = $this->tick($interval, $limit, $batch, $output);
+            $this->doctrine->getManager()->clear();
+            if (!$this->doctrine->getManager()->isOpen()) {
+                $this->doctrine->resetManager();
+            }
+            if (!$once && !$worked && !$this->stop) {
+                sleep($sleep);
+            }
+        } while (!$once && !$this->stop);
+
+        $output->writeln('Worker arrêté.');
+
+        return Command::SUCCESS;
+    }
+
+    /** @return bool vrai si quelque chose a été fait (on enchaîne sans attendre) */
+    public function tick(int $interval, int $limit, int $batch, OutputInterface $output): bool
+    {
+        $last = $this->queue->lastScheduledAt();
+        if ($interval > 0 && (null === $last || $last < new \DateTimeImmutable("-$interval minutes")) && 0 === $this->queue->pending()) {
+            $this->queue->enqueue($limit, null, 'planifie');
+        }
+
+        $job = $this->queue->claim();
+        if (null !== $job) {
+            $output->writeln(sprintf('[%s] Collecte #%d (%s%s, %d max)…', date('H:i:s'), $job['id'], $job['trigger'], $job['sourceId'] ? ', '.$job['sourceId'] : '', $job['limit']));
+            try {
+                $result = $this->runner->run($job['limit'], $job['sourceId']);
+                $this->queue->finish($job['id'], true, (int) $result['saved'], (int) $result['skipped'], $result['note'] ?? null);
+                $output->writeln(sprintf('[%s] Collecte #%d terminée : %d nouveaux, %d déjà connus.', date('H:i:s'), $job['id'], $result['saved'], $result['skipped']));
+            } catch (\Throwable $e) {
+                $this->queue->finish($job['id'], false, 0, 0, mb_substr($e->getMessage(), 0, 500));
+                $this->logger->error('[Worker] collecte en échec', ['job' => $job['id'], 'error' => $e->getMessage()]);
+                $output->writeln(sprintf('<error>Collecte #%d en échec : %s</error>', $job['id'], $e->getMessage()));
+            }
+
+            return true;
+        }
+
+        if ($batch > 0) {
+            $r = $this->enricher->run($batch);
+            if ($r['done'] > 0 || $r['vectors'] > 0) {
+                $output->writeln(sprintf('[%s] Rattrapage ML : %d enrichi(s), %d vecteur(s).', date('H:i:s'), $r['done'], $r['vectors']));
+
+                return 0 === $r['failed'];
+            }
+        }
+
+        return false;
+    }
+}

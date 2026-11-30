@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Controller;
 
+use App\Application\Crawl\CrawlQueue;
 use App\Application\Read\GetAdminOverview\GetAdminOverviewHandler;
 use App\Application\Read\GetAdminOverview\GetAdminOverviewQuery;
 use App\Application\Read\GetCrawlerStatus\GetCrawlerStatusHandler;
@@ -13,6 +14,7 @@ use App\Application\Read\ListCorpusStats\ListCorpusStatsQuery;
 use App\Application\Write\RunCrawl\RunCrawlCommand;
 use App\Application\Write\RunCrawl\RunCrawlHandler;
 use JsonException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,6 +29,9 @@ final class AdminController
         private readonly GetCrawlerStatusHandler $crawlerStatus,
         private readonly ListCorpusStatsHandler $corpus,
         private readonly RunCrawlHandler $runCrawl,
+        private readonly CrawlQueue $queue,
+        #[Autowire('%env(default:crawler_mode_default:CRAWLER_MODE)%')]
+        private readonly string $crawlerMode = 'sync',
     ) {
     }
 
@@ -53,6 +58,15 @@ final class AdminController
 
         $limit = isset($payload['limit']) && is_numeric($payload['limit']) ? (int) $payload['limit'] : 50;
         $sourceId = isset($payload['sourceId']) && is_string($payload['sourceId']) ? $payload['sourceId'] : null;
+
+        // Avec le worker (Docker), la collecte part en arrière-plan : réponse immédiate.
+        if ('worker' === $this->crawlerMode) {
+            if ($this->queue->pending() > 0) {
+                return new JsonResponse(['status' => 'busy', 'error' => 'Une collecte est déjà en attente ou en cours.'], Response::HTTP_CONFLICT);
+            }
+
+            return new JsonResponse(['status' => 'queued', 'job' => $this->queue->enqueue($limit, $sourceId)], Response::HTTP_ACCEPTED);
+        }
 
         $result = ($this->runCrawl)(new RunCrawlCommand($limit, $sourceId));
         $status = 'completed' === ($result['status'] ?? '') ? Response::HTTP_OK : (
