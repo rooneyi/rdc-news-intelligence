@@ -1,3 +1,6 @@
+# Environnement local complet : base, cache, API et site.
+# Seul Docker Desktop est nécessaire : PHP, Composer et Node tournent dans les conteneurs.
+# Lancement : start-windows.bat (Windows) ou « docker compose up -d --build » dans ce dossier.
 services:
   postgres:
     image: postgres:16-alpine
@@ -9,11 +12,61 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
 
+  api:
+    build:
+      context: .
+      dockerfile: api.Dockerfile
+    working_dir: /app
+    environment:
+      # Les variables d'environnement l'emportent sur api/.env.
+      DATABASE_URL: "postgresql://app:!ChangeMe!@postgres:5432/app?serverVersion=16&charset=utf8"
+      ML_SERVICE_BASE_URL: "http://host.docker.internal:8000"
+    # Le journal de démarrage est copié dans api/docker-api.log (lisible sans Docker).
+    command: >
+      sh -c "(composer install --no-interaction --no-progress &&
+              php bin/console doctrine:migrations:migrate -n &&
+              php -S 0.0.0.0:8080 -t public) 2>&1 | tee /app/docker-api.log"
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../api:/app
+      # vendor et var restent dans le conteneur (ceux de Windows ne conviennent pas à Linux).
+      - api_vendor:/app/vendor
+      - api_var:/app/var
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    environment:
+      VITE_API_BASE_URL: "http://127.0.0.1:8080"
+      CHOKIDAR_USEPOLLING: "true"
+    command: sh -c "npm ci --no-audit --no-fund && npx vite dev --port 3001 --host 0.0.0.0"
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - ../frontend:/app
+      - web_node_modules:/app/node_modules
+    depends_on:
+      - api
+
 volumes:
   pgdata:
+  api_vendor:
+  api_var:
+  web_node_modules:

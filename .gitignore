@@ -66,3 +66,7 @@ api/.env.dev
 ~$*
 # Scripts de déploiement locaux (peuvent contenir des secrets)
 _deploy*.py
+
+# Journaux locaux
+api/docker-api.log
+start-windows.log
