@@ -18,7 +18,7 @@ jobs:
         working-directory: api
     services:
       postgres:
-        image: postgres:16-alpine
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: rdc
           POSTGRES_PASSWORD: rdc

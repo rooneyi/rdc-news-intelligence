@@ -34,7 +34,8 @@ if errorlevel 1 (
 )
 :docker_ok
 
-echo Construction et demarrage des conteneurs (la premiere fois : plusieurs minutes)...
+echo Construction et demarrage des conteneurs...
+echo La premiere fois : 20 a 40 minutes (PyTorch, modele d'embeddings, Mistral ~4 Go).
 cd /d "%~dp0infra"
 docker compose up -d --build >> "%LOG%" 2>&1
 if errorlevel 1 (
@@ -62,6 +63,8 @@ start "" http://127.0.0.1:3001
 docker compose ps >> "%LOG%" 2>&1
 echo.
 echo Application lancee : http://127.0.0.1:3001  (API : http://127.0.0.1:8080)
+echo La collecte tourne toute seule toutes les 30 minutes (conteneur crawler).
+echo Le service IA peut mettre quelques minutes de plus a etre pret (telechargement de Mistral).
 echo Pour l'arreter : stop-windows.bat
 echo.
 pause
