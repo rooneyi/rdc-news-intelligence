@@ -60,6 +60,23 @@ L’indice décrit l’état de la couverture, pas la vérité d’un fait. Les 
 Signaux (hausses anormales par province × thème), angles morts, acteurs, rumeurs WhatsApp et flux RSS :
 voir [`VEILLE_RDC.md`](VEILLE_RDC.md).
 
+## Authentification
+
+```text
+POST /api/v1/auth/login {email, password}
+   ├─ limitation : 5 essais / 15 min par compte et IP, 20 / 15 min par IP (429 + Retry-After)
+   ├─ même réponse « e-mail ou mot de passe incorrect » que le compte existe ou non (hachage toujours calculé)
+   ├─ mots de passe hachés par Symfony (algorithme « auto », re-hachage transparent)
+   └─ jeton de session aléatoire 256 bits → renvoyé une fois ; en base : SHA-256 seulement (table auth_sessions)
+Authorization: Bearer <jeton> → /api/v1/admin/* (ROLE_ADMIN), /api/v1/veille/* (ROLE_ANALYST ou admin)
+POST /api/v1/auth/logout → ferme la session ; GET /api/v1/auth/me → compte et expiration
+```
+
+Les sessions durent 12 h et vivent dans `sessionStorage` (fermées avec l’onglet). Les comptes se créent en ligne de
+commande, sans inscription publique : `php bin/console app:user:create email@domaine --role=admin` (mot de passe demandé
+sans écho, 12 caractères et trois types de caractères minimum) ; `--reset` change le mot de passe et ferme toutes les
+sessions du compte. `ADMIN_API_TOKEN` reste possible pour les scripts, seulement s’il fait au moins 32 caractères.
+
 ## WhatsApp
 
 ```text
