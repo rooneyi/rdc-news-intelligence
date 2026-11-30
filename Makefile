@@ -1,6 +1,6 @@
 # RDC News Intelligence — commandes courantes. « make help » liste tout.
 .DEFAULT_GOAL := help
-.PHONY: help install dev-api dev-ml dev-front migrate enrich api-test-db test test-api test-ml test-front lint build
+.PHONY: help install dev-api dev-ml dev-front migrate enrich worker eval-export eval-run api-test-db test test-api test-ml test-front lint build
 
 help: ## Liste les commandes
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -23,7 +23,16 @@ migrate: ## Applique les migrations de la base
 	cd api && php bin/console doctrine:migrations:migrate --no-interaction
 
 enrich: ## Calcule langue, provinces, thèmes et ton des articles non enrichis
-	cd api && php bin/console app:articles:enrich --limit 500
+	cd api && php bin/console app:articles:enrich --embeddings --limit 500
+
+worker: ## Collecte en continu (file de l'admin + toutes les 30 min + rattrapage ML)
+	cd api && php bin/console app:crawler:worker --interval=30
+
+eval-export: ## Exporte 300 articles et 200 paires à annoter (docs/EVALUATION.md)
+	cd api && php bin/console app:eval:export
+
+eval-run: ## Mesure précision / rappel / F1 sur les annotations
+	cd api && php bin/console app:eval:run
 
 api-test-db: ## Crée et migre la base de test (<base>_test)
 	cd api && php bin/console doctrine:database:create --env=test --if-not-exists

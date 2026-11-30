@@ -28,7 +28,7 @@ use App\Domain\Veille\VeilleReadModel;
 final class StoryMatcher
 {
     private const WINDOW_DAYS = 10;
-    private const STORY_THRESHOLD = 0.28;
+    public const STORY_THRESHOLD = 0.28;
     /** Similarité de sens au-delà de laquelle deux articles racontent le même fait. */
     public const SEMANTIC_THRESHOLD = 0.80;
     /** En dessous, des titres qui se ressemblent ne parlent pas du même fait. */
@@ -81,11 +81,7 @@ final class StoryMatcher
                 $score += 0.08;
             }
             $sim = $semantic[(int) $c->id()] ?? null;
-            // Le sens tranche quand il est connu : même fait au-delà du seuil, et un titre qui partage
-            // seulement un nom de lieu (« Rutshuru : rentrée scolaire ») n'est pas retenu.
-            $sameFact = null !== $sim
-                ? $sim >= self::SEMANTIC_THRESHOLD || ($score >= self::STORY_THRESHOLD && $sim >= self::SEMANTIC_VETO)
-                : $score >= self::STORY_THRESHOLD;
+            $sameFact = self::sameFact($score, $sim);
             if (null !== $sim) {
                 $score = max($score, $sim);
             }
@@ -109,6 +105,32 @@ final class StoryMatcher
         }
 
         return ['story' => $story, 'related' => array_slice($related, 0, 3), 'sources' => $sources];
+    }
+
+    /**
+     * Décision « même fait » (réutilisée par l'évaluation, app:eval:run).
+     * Le sens tranche quand il est connu : même fait au-delà du seuil, et un titre qui partage
+     * seulement un nom de lieu (« Rutshuru : rentrée scolaire ») n'est pas retenu.
+     *
+     * @param float      $titleScore Jaccard des titres (+ bonus de province)
+     * @param float|null $similarity similarité cosinus des embeddings, null si inconnue
+     */
+    public static function sameFact(float $titleScore, ?float $similarity): bool
+    {
+        if (null === $similarity) {
+            return $titleScore >= self::STORY_THRESHOLD;
+        }
+
+        return $similarity >= self::SEMANTIC_THRESHOLD
+            || ($titleScore >= self::STORY_THRESHOLD && $similarity >= self::SEMANTIC_VETO);
+    }
+
+    /** Score de titre utilisé par sameFact() : Jaccard des mots significatifs + bonus de province commune. */
+    public static function titleScore(Article $a, Article $b): float
+    {
+        $score = self::jaccard(self::tokens($a->title()), self::tokens($b->title()));
+
+        return [] !== array_intersect($a->provinces(), $b->provinces()) ? $score + 0.08 : $score;
     }
 
     /** @return list<string> */

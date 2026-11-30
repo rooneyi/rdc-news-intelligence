@@ -34,6 +34,9 @@ interface EmbeddingStore
      */
     public function nearest(array $vector, array $where, array $params, float $minSimilarity, int $limit = 200): array;
 
+    /** Similarité cosinus entre deux articles, null si l'un n'a pas de vecteur. */
+    public function similarity(int $a, int $b): ?float;
+
     /** @return list<int> articles sans vecteur, les plus récents d'abord */
     public function missing(int $limit): array;
 

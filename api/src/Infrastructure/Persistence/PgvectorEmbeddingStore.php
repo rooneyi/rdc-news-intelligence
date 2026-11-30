@@ -72,6 +72,16 @@ final class PgvectorEmbeddingStore implements EmbeddingStore
         return array_map('floatval', $rows);
     }
 
+    public function similarity(int $a, int $b): ?float
+    {
+        $sim = $this->db->fetchOne(
+            'SELECT 1 - (x.embedding <=> y.embedding) FROM article_embeddings x, article_embeddings y WHERE x.article_id = :a AND y.article_id = :b',
+            ['a' => $a, 'b' => $b],
+        );
+
+        return false === $sim || null === $sim ? null : (float) $sim;
+    }
+
     public function missing(int $limit): array
     {
         return array_map('intval', $this->db->fetchFirstColumn(
