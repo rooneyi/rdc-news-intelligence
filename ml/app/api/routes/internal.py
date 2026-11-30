@@ -269,7 +269,8 @@ def index_article(
     """Index an article already persisted by Symfony into the vector store."""
     _assert_token(x_internal_token)
     ctx = enrich_text(payload.title, payload.content)
-    embedding = embedding_service.generate(payload.content)
+    # Titre + début du texte : le titre porte l'essentiel du sens, et certains flux n'ont qu'un résumé court.
+    embedding = embedding_service.generate(f"{payload.title.strip()}. {payload.content.strip()[:2000]}")
     article = ArticleOut(
         id=payload.id or 0,
         title=payload.title,
@@ -282,4 +283,12 @@ def index_article(
         published_at=payload.published_at,
     )
     vector_store_service.add_articles([article], [embedding], [chroma_metadata(ctx)])
-    return {"status": "indexed", "id": article.id, "context": ctx.to_dict()}
+    # Le vecteur est aussi renvoyé : Symfony le garde dans PostgreSQL (pgvector) pour la recherche
+    # hybride et le regroupement des articles qui racontent le même fait.
+    return {
+        "status": "indexed",
+        "id": article.id,
+        "context": ctx.to_dict(),
+        "embedding": [float(x) for x in embedding],
+        "model": embedding_service.model_name,
+    }
