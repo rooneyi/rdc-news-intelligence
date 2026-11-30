@@ -15,6 +15,9 @@ security:
         admin_api:
             pattern: ^/api/v1/admin
             lazy: true
+            # Authentification par jeton à chaque requête : pas de session PHP (évite de recharger
+            # un utilisateur « machine » ou « session » qu'aucun fournisseur ne connaît).
+            stateless: true
             provider: admin_provider
             custom_authenticators:
                 - App\Infrastructure\Security\AdminTokenAuthenticator
