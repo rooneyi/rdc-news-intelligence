@@ -32,7 +32,7 @@ final class CrawlQueueTest extends DatabaseTestCase
         $queue = self::getContainer()->get(CrawlQueue::class);
         $queue->enqueue(10);
         $queue->claim();
-        $this->db->executeStatement("UPDATE crawl_jobs SET started_at = NOW() - INTERVAL '3 hours'");
+        $this->db->executeStatement('UPDATE crawl_jobs SET started_at = :t', ['t' => (new \DateTimeImmutable('-3 hours'))->format('Y-m-d H:i:s')]);
 
         self::assertSame(1, $queue->recoverStale());
         self::assertSame(0, $queue->pending());

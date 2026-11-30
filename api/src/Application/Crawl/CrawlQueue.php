@@ -48,9 +48,10 @@ final class CrawlQueue
     public function claim(): ?array
     {
         $row = $this->db->fetchAssociative(
-            "UPDATE crawl_jobs SET status = 'running', started_at = NOW()
+            "UPDATE crawl_jobs SET status = 'running', started_at = :now
              WHERE id = (SELECT id FROM crawl_jobs WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
              RETURNING id, limit_value, source_id, trigger",
+            ['now' => self::now()],
         );
         if (false === $row) {
             return null;
@@ -67,8 +68,8 @@ final class CrawlQueue
     public function finish(int $id, bool $ok, int $saved, int $skipped, ?string $note): void
     {
         $this->db->executeStatement(
-            'UPDATE crawl_jobs SET status = :status, saved = :saved, skipped = :skipped, note = :note, ended_at = NOW() WHERE id = :id',
-            ['status' => $ok ? 'completed' : 'failed', 'saved' => $saved, 'skipped' => $skipped, 'note' => $note, 'id' => $id],
+            'UPDATE crawl_jobs SET status = :status, saved = :saved, skipped = :skipped, note = :note, ended_at = :now WHERE id = :id',
+            ['status' => $ok ? 'completed' : 'failed', 'saved' => $saved, 'skipped' => $skipped, 'note' => $note, 'id' => $id, 'now' => self::now()],
         );
     }
 
@@ -76,9 +77,16 @@ final class CrawlQueue
     public function recoverStale(): int
     {
         return (int) $this->db->executeStatement(
-            "UPDATE crawl_jobs SET status = 'failed', ended_at = NOW(), note = 'Interrompue (worker arrêté)'
-             WHERE status = 'running' AND started_at < NOW() - INTERVAL '".self::STALE_AFTER."'",
+            "UPDATE crawl_jobs SET status = 'failed', ended_at = :now, note = 'Interrompue (worker arrêté)'
+             WHERE status = 'running' AND started_at < :limit",
+            ['now' => self::now(), 'limit' => (new \DateTimeImmutable('-'.self::STALE_AFTER))->format('Y-m-d H:i:s')],
         );
+    }
+
+    /** Heure de l'application (comme Doctrine), et non celle du serveur PostgreSQL. */
+    private static function now(): string
+    {
+        return (new \DateTimeImmutable())->format('Y-m-d H:i:s');
     }
 
     public function pending(): int

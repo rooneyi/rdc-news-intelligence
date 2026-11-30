@@ -96,7 +96,7 @@ final class AuthTest extends DatabaseTestCase
     public function testExpiredSessionIsRefused(): void
     {
         $token = json_decode((string) $this->login('veille@rdc.test', self::PASSWORD)->getContent(), true)['token'];
-        $this->db->executeStatement("UPDATE auth_sessions SET expires_at = NOW() - INTERVAL '1 minute'");
+        $this->db->executeStatement("UPDATE auth_sessions SET expires_at = :t", ['t' => (new \DateTimeImmutable('-1 minute'))->format('Y-m-d H:i:s')]);
 
         self::assertSame(401, $this->request('GET', '/api/v1/admin/activity', ['Authorization' => 'Bearer '.$token])->getStatusCode());
     }

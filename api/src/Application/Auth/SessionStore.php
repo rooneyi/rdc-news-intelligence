@@ -33,7 +33,7 @@ final class SessionStore
             'user_agent' => null !== $userAgent ? mb_substr($userAgent, 0, 255) : null,
         ]);
         // Ménage opportuniste des sessions expirées.
-        $this->db->executeStatement('DELETE FROM auth_sessions WHERE expires_at < NOW()');
+        $this->db->executeStatement('DELETE FROM auth_sessions WHERE expires_at < :now', ['now' => $now->format('Y-m-d H:i:s')]);
 
         return $token;
     }
@@ -46,13 +46,13 @@ final class SessionStore
         }
         $row = $this->db->fetchAssociative(
             'SELECT u.id, u.email, u.roles, s.expires_at FROM auth_sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = :h AND s.expires_at > NOW()',
-            ['h' => self::hash($token)],
+             WHERE s.token_hash = :h AND s.expires_at > :now',
+            ['h' => self::hash($token), 'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s')],
         );
         if (false === $row) {
             return null;
         }
-        $this->db->executeStatement('UPDATE auth_sessions SET last_used_at = NOW() WHERE token_hash = :h', ['h' => self::hash($token)]);
+        $this->db->executeStatement('UPDATE auth_sessions SET last_used_at = :now WHERE token_hash = :h', ['h' => self::hash($token), 'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s')]);
 
         return [
             'id' => (int) $row['id'],
