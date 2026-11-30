@@ -12,6 +12,9 @@ use Psr\Cache\CacheItemPoolInterface;
 
 final class CrawlRunner
 {
+    /** Collectes vides consécutives avant de mettre une source en pause 24 h. */
+    private const PAUSE_AFTER_EMPTY = 5;
+
     /** Au-dessous de cette longueur, le résumé du flux est complété par la page de l'article. */
     private const MIN_FEED_CONTENT = 400;
 
@@ -50,14 +53,31 @@ final class CrawlRunner
             if ($saved + $skipped >= $limit) {
                 break;
             }
+            // Source muette plusieurs fois de suite : en pause 24 h (sauf collecte ciblée).
+            $health = $this->cache->getItem('source_empty_'.md5($source->id()));
+            $empties = $health->isHit() ? (int) $health->get() : 0;
+            if (null === $sourceId && $empties >= self::PAUSE_AFTER_EMPTY) {
+                $report[] = ['sourceId' => $source->id(), 'mode' => 'en_pause', 'found' => 0, 'saved' => 0, 'skipped' => 0, 'ms' => 0];
+                continue;
+            }
             $batchLimit = min($perSource, $limit - ($saved + $skipped));
             $started = microtime(true);
             [$articles, $mode] = $this->collect($source, $batchLimit);
+            $health->set([] === $articles ? $empties + 1 : 0);
+            $health->expiresAfter([] === $articles && $empties + 1 >= self::PAUSE_AFTER_EMPTY ? 86400 : 7 * 86400);
+            $this->cache->save($health);
             $s = 0;
             $k = 0;
+            $rejected = [];
             foreach ($articles as $article) {
                 if ($saved + $skipped >= $limit) {
                     break;
+                }
+                if (null !== ($reason = ArticleQuality::reject($article['title'], $article['content'], $article['link']))) {
+                    $rejected[$reason] = ($rejected[$reason] ?? 0) + 1;
+                    ++$skipped;
+                    ++$k;
+                    continue;
                 }
                 try {
                     $result = ($this->ingest)(new IngestArticleCommand(
@@ -87,6 +107,7 @@ final class CrawlRunner
                 'found' => count($articles),
                 'saved' => $s,
                 'skipped' => $k,
+                'rejected' => $rejected,
                 'ms' => (int) ((microtime(true) - $started) * 1000),
             ];
         }
@@ -128,7 +149,7 @@ final class CrawlRunner
                         'content' => $content,
                         'link' => $item['link'],
                         'image' => $image,
-                        'publishedAt' => $published,
+                        'publishedAt' => FeedReader::normalizeDate($published),
                     ];
                 }
 
@@ -136,7 +157,12 @@ final class CrawlRunner
             }
         }
 
-        return [$this->extractor->extractFromListing($source->url(), $limit), 'html'];
+        $articles = $this->extractor->extractFromListing($source->url(), $limit);
+        foreach ($articles as $i => $article) {
+            $articles[$i]['publishedAt'] = FeedReader::normalizeDate($article['publishedAt']);
+        }
+
+        return [$articles, 'html'];
     }
 
     /** Découverte mise en cache 24 h pour ne pas re-sonder le site à chaque crawl. */

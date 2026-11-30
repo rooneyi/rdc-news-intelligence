@@ -183,13 +183,23 @@ final class FeedReader
         if ('' === $raw) {
             return null;
         }
+        // Une date doit contenir une année : écarte les durées (« PT2M33S ») et autres valeurs parasites.
+        if (!preg_match('/(19|20)\d{2}/', $raw)) {
+            return null;
+        }
         // Le jour de semaine (« Thu, ») est souvent faux dans les flux : PHP décalerait alors la date.
         $raw = (string) preg_replace('/^[A-Za-zéû]{2,9}\.?,\s*/u', '', $raw);
         try {
-            return (new \DateTimeImmutable($raw))->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM);
+            $date = (new \DateTimeImmutable($raw))->setTimezone(new \DateTimeZone('UTC'));
         } catch (\Throwable) {
             return null;
         }
+        // Hors plage plausible : date absente plutôt que fausse.
+        if ($date < new \DateTimeImmutable('1990-01-01') || $date > new \DateTimeImmutable('+2 days')) {
+            return null;
+        }
+
+        return $date->format(\DateTimeInterface::ATOM);
     }
 
     private function looksLikeFeed(string $body): bool
