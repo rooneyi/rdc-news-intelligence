@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Security;
 
+use App\Application\Auth\SessionStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,11 +18,17 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
+/**
+ * Accès administration :
+ * 1. session ouverte par e-mail et mot de passe (cas normal, interface web) ;
+ * 2. jeton machine ADMIN_API_TOKEN, pour les scripts, seulement s'il fait au moins 32 caractères.
+ */
 final class AdminTokenAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
     public function __construct(
-        #[Autowire('%env(ADMIN_API_TOKEN)%')]
-        private readonly string $adminToken,
+        #[Autowire('%env(default::ADMIN_API_TOKEN)%')]
+        private readonly ?string $adminToken,
+        private readonly SessionStore $sessions,
     ) {
     }
 
@@ -46,11 +53,25 @@ final class AdminTokenAuthenticator extends AbstractAuthenticator implements Aut
             $token = trim((string) $request->headers->get('X-Admin-Token', ''));
         }
 
-        if ('' === $this->adminToken || !hash_equals($this->adminToken, $token)) {
-            throw new CustomUserMessageAuthenticationException('Jeton administrateur invalide.');
+        if ('' === $token) {
+            throw new CustomUserMessageAuthenticationException('Session requise.');
         }
 
-        return new SelfValidatingPassport(new UserBadge('admin', static fn (): AdminUser => new AdminUser()));
+        $session = $this->sessions->find($token);
+        if (null !== $session) {
+            if (!in_array('ROLE_ADMIN', $session['roles'], true)) {
+                throw new CustomUserMessageAuthenticationException('Compte sans droit d’administration.');
+            }
+
+            return new SelfValidatingPassport(new UserBadge($session['email'], static fn () => new SessionUser($session['email'], $session['roles'])));
+        }
+
+        $machine = (string) $this->adminToken;
+        if (strlen($machine) >= 32 && hash_equals($machine, $token)) {
+            return new SelfValidatingPassport(new UserBadge('admin', static fn (): AdminUser => new AdminUser()));
+        }
+
+        throw new CustomUserMessageAuthenticationException('Session expirée ou invalide.');
     }
 
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response

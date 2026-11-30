@@ -6,8 +6,6 @@ namespace App\Tests\Integration;
 
 final class ApiTest extends DatabaseTestCase
 {
-    private const ADMIN = 'admin-test-token-0123456789';
-
     public function testPublicEndpoints(): void
     {
         $this->insertArticle(['title' => 'Rutshuru : affrontements', 'provinces' => ',NK,', 'themes' => ',securite,', 'tone' => 'negative']);
@@ -39,7 +37,7 @@ final class ApiTest extends DatabaseTestCase
 
     public function testAdminRatesASource(): void
     {
-        $auth = ['Authorization' => 'Bearer '.self::ADMIN];
+        $auth = $this->adminHeaders();
 
         $ok = $this->request('PUT', '/api/v1/admin/sources/radiookapi/credibility', $auth, '{"reliability":"trusted","bias":"neutral","transparency":"high"}');
         $bad = $this->request('PUT', '/api/v1/admin/sources/radiookapi/credibility', $auth, '{"reliability":"excellent"}');
@@ -55,7 +53,7 @@ final class ApiTest extends DatabaseTestCase
     {
         $this->insertArticle(['title' => 'Goma : reprise des cours']);
 
-        $response = $this->request('GET', '/api/v1/admin/activity?days=14', ['Authorization' => 'Bearer '.self::ADMIN]);
+        $response = $this->request('GET', '/api/v1/admin/activity?days=14', $this->adminHeaders());
         $data = json_decode((string) $response->getContent(), true);
 
         self::assertSame(200, $response->getStatusCode());

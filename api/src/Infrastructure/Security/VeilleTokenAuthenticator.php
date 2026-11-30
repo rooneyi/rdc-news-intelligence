@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Security;
 
+use App\Application\Auth\SessionStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,14 +19,15 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
 /**
- * Accès « veille » : jetons clients (VEILLE_API_TOKENS="nom:jeton,nom2:jeton2") ou jeton administrateur.
+ * Accès « veille » : jetons clients (VEILLE_API_TOKENS="nom:jeton,nom2:jeton2") session ouverte par e-mail et mot de passe, ou jeton machine administrateur.
  * Le nom sert d'identifiant dans les journaux, jamais le jeton.
  */
 final class VeilleTokenAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
     public function __construct(
-        #[Autowire('%env(ADMIN_API_TOKEN)%')]
-        private readonly string $adminToken,
+        #[Autowire('%env(default::ADMIN_API_TOKEN)%')]
+        private readonly ?string $adminToken,
+        private readonly SessionStore $sessions,
         #[Autowire('%env(default::VEILLE_API_TOKENS)%')]
         private readonly ?string $clientTokens = null,
     ) {
@@ -48,7 +50,14 @@ final class VeilleTokenAuthenticator extends AbstractAuthenticator implements Au
         if ('' === $token) {
             throw new CustomUserMessageAuthenticationException('Jeton manquant.');
         }
-        if ('' !== $this->adminToken && hash_equals($this->adminToken, $token)) {
+        $session = $this->sessions->find($token);
+        if (null !== $session) {
+            $roles = array_values(array_unique([...$session['roles'], 'ROLE_ANALYST']));
+
+            return new SelfValidatingPassport(new UserBadge($session['email'], static fn () => new AnalystUser($session['email'], $roles)));
+        }
+        $machine = (string) $this->adminToken;
+        if (strlen($machine) >= 32 && hash_equals($machine, $token)) {
             return new SelfValidatingPassport(new UserBadge('admin', static fn () => new AnalystUser('admin', ['ROLE_ADMIN', 'ROLE_ANALYST'])));
         }
         foreach (explode(',', (string) $this->clientTokens) as $pair) {
