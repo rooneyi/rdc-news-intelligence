@@ -6,6 +6,8 @@ namespace App\UserInterface\Controller;
 
 use App\Application\Trust\ConfidenceIndex;
 use App\Domain\Article\Article;
+use App\Domain\Article\EmbeddingStore;
+use App\Domain\Port\MlClientInterface;
 use App\Application\Veille\StoryMatcher;
 use App\Domain\Article\ArticleRepository;
 use App\Domain\Rdc\RdcCatalog;
@@ -35,6 +37,8 @@ final class PublicArticlesController
         private readonly StoryMatcher $stories,
         private readonly SourceRatingRepository $ratings,
         private readonly ConfidenceIndex $confidence,
+        private readonly MlClientInterface $ml,
+        private readonly EmbeddingStore $embeddings,
     ) {
     }
 
@@ -94,6 +98,8 @@ final class PublicArticlesController
         $page = max(1, min(200, (int) $request->query->get('page', 1)));
         $lang = (string) $request->query->get('lang', '');
         $q = trim((string) $request->query->get('q', ''));
+        // Recherche par le sens quand des vecteurs existent et que le service ML répond.
+        $vector = '' !== $q && $this->embeddings->count() > 0 ? $this->ml->embed($q) : [];
         $result = $this->read->feed(
             RdcCatalog::provinces((string) $request->query->get('province', '')),
             RdcCatalog::themes((string) $request->query->get('theme', '')),
@@ -105,10 +111,12 @@ final class PublicArticlesController
             ($page - 1) * $limit,
             'pertinence' === $request->query->get('sort') ? 'pertinence' : 'date',
             isset(Article::TONES[$tone = (string) $request->query->get('tone', '')]) ? $tone : null,
+            [] !== $vector ? $vector : null,
         );
 
         return new JsonResponse([
             'total' => $result['total'],
+            'search' => '' === $q ? null : ($result['mode'] ?? 'mots-cles'),
             'page' => $page,
             'limit' => $limit,
             'items' => array_map(fn ($a) => $a->toArray(320) + [

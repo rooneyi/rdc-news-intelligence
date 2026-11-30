@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Veille;
 
 use App\Domain\Article\Article;
+use App\Domain\Article\EmbeddingStore;
 use App\Domain\Rdc\RdcCatalog;
 use App\Domain\Veille\VeilleReadModel;
 
@@ -18,12 +19,20 @@ use App\Domain\Veille\VeilleReadModel;
  *   média n'est pas fausse pour autant, mais elle n'est pas encore recoupée.
  * - « Même thème » : articles récents de même province et même thème, hors fil de l'histoire.
  *
- * Méthode volontairement simple et explicable ; seuils réglables ici.
+ * Deux signaux, combinés :
+ * - les mots du titre (Jaccard), toujours disponibles ;
+ * - le sens du texte (similarité cosinus des embeddings, pgvector) quand les vecteurs existent :
+ *   il retrouve le même fait raconté avec d'autres mots, ou dans une autre langue.
+ * Seuils réglables ici ; ils se valident avec app:eval (voir docs/EVALUATION.md).
  */
 final class StoryMatcher
 {
     private const WINDOW_DAYS = 10;
     private const STORY_THRESHOLD = 0.28;
+    /** Similarité de sens au-delà de laquelle deux articles racontent le même fait. */
+    public const SEMANTIC_THRESHOLD = 0.80;
+    /** En dessous, des titres qui se ressemblent ne parlent pas du même fait. */
+    public const SEMANTIC_VETO = 0.55;
     private const STOPWORDS = [
         'avec', 'dans', 'pour', 'sans', 'sous', 'vers', 'chez', 'entre', 'contre', 'apres', 'avant', 'depuis', 'pendant',
         'leur', 'leurs', 'cette', 'ces', 'sont', 'etre', 'fait', 'font', 'plus', 'moins', 'tres', 'tout', 'tous', 'toute',
@@ -35,8 +44,10 @@ final class StoryMatcher
         'ezali', 'solo', 'lokuta', 'nsango', 'vrai', 'faux', 'estce', 'cest', 'quoi', 'comment', 'pourquoi', 'rumeur',
     ];
 
-    public function __construct(private readonly VeilleReadModel $read)
-    {
+    public function __construct(
+        private readonly VeilleReadModel $read,
+        private readonly ?EmbeddingStore $embeddings = null,
+    ) {
     }
 
     /**
@@ -52,6 +63,15 @@ final class StoryMatcher
             400,
         );
         $mine = self::tokens($article->title());
+        $semantic = null !== $this->embeddings && null !== $article->id()
+            ? $this->embeddings->similarTo(
+                (int) $article->id(),
+                $date->modify('-'.self::WINDOW_DAYS.' days'),
+                $date->modify('+'.self::WINDOW_DAYS.' days'),
+                0.0,
+                400,
+            )
+            : [];
 
         $story = [];
         $related = [];
@@ -60,7 +80,16 @@ final class StoryMatcher
             if ([] !== array_intersect($article->provinces(), $c->provinces())) {
                 $score += 0.08;
             }
-            if ($score >= self::STORY_THRESHOLD) {
+            $sim = $semantic[(int) $c->id()] ?? null;
+            // Le sens tranche quand il est connu : même fait au-delà du seuil, et un titre qui partage
+            // seulement un nom de lieu (« Rutshuru : rentrée scolaire ») n'est pas retenu.
+            $sameFact = null !== $sim
+                ? $sim >= self::SEMANTIC_THRESHOLD || ($score >= self::STORY_THRESHOLD && $sim >= self::SEMANTIC_VETO)
+                : $score >= self::STORY_THRESHOLD;
+            if (null !== $sim) {
+                $score = max($score, $sim);
+            }
+            if ($sameFact) {
                 $story[] = ['article' => $c, 'score' => round(min(1.0, $score), 2)];
             } elseif (
                 [] !== array_intersect($article->themes(), $c->themes())

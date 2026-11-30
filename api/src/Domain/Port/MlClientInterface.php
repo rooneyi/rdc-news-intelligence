@@ -43,6 +43,13 @@ interface MlClientInterface
     public function enrich(string $title, string $content = '', bool $isQuery = false): array;
 
     /**
+     * Vecteur de sens d'un texte (requête de recherche), vide si le service est indisponible.
+     *
+     * @return list<float>
+     */
+    public function embed(string $text): array;
+
+    /**
      * Message vocal → texte (faster-whisper côté ML).
      *
      * @return array{text?: string, language?: string, language_probability?: float, duration?: float, context?: array<string, mixed>|null, error?: string}

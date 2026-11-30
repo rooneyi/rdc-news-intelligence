@@ -15,7 +15,7 @@ final class InMemoryReadModel implements VeilleReadModel
     {
     }
 
-    public function feed(array $provinces, array $themes, ?string $lang, ?string $q, ?\DateTimeImmutable $since, ?string $sourceId, int $limit, int $offset, string $sort = 'date', ?string $tone = null): array
+    public function feed(array $provinces, array $themes, ?string $lang, ?string $q, ?\DateTimeImmutable $since, ?string $sourceId, int $limit, int $offset, string $sort = 'date', ?string $tone = null, ?array $queryVector = null): array
     {
         return ['total' => count($this->articles), 'items' => array_slice($this->articles, $offset, $limit)];
     }

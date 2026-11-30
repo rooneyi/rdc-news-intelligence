@@ -26,6 +26,7 @@ interface VeilleReadModel
         int $offset,
         string $sort = 'date',
         ?string $tone = null,
+        ?array $queryVector = null,
     ): array;
 
     /**

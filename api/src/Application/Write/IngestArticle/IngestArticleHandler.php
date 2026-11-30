@@ -7,6 +7,7 @@ namespace App\Application\Write\IngestArticle;
 use App\Application\Veille\AlertDispatcher;
 use App\Domain\Article\Article;
 use App\Domain\Article\ArticleRepository;
+use App\Domain\Article\EmbeddingStore;
 use App\Domain\Port\MlClientInterface;
 use Psr\Log\LoggerInterface;
 
@@ -17,6 +18,7 @@ final class IngestArticleHandler
         private readonly MlClientInterface $mlClient,
         private readonly AlertDispatcher $alerts,
         private readonly LoggerInterface $logger,
+        private readonly EmbeddingStore $embeddings,
     ) {
     }
 
@@ -55,6 +57,9 @@ final class IngestArticleHandler
         if ($command->indexInMl) {
             // L'indexation renvoie aussi le contexte RDC (langue, provinces, thèmes).
             $result = $this->mlClient->indexArticle($saved);
+            if (is_array($result['embedding'] ?? null) && [] !== $result['embedding']) {
+                $this->embeddings->save((int) $saved->id(), $result['embedding'], (string) ($result['model'] ?? 'inconnu'));
+            }
             $context = is_array($result['context'] ?? null) ? $result['context'] : null;
             if (null === $context) {
                 $context = $this->mlClient->enrich($saved->title(), $saved->content());

@@ -7,6 +7,7 @@ namespace App\Infrastructure\Ml;
 use App\Domain\Article\Article;
 use App\Domain\Port\MlClientInterface;
 use JsonException;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,6 +23,8 @@ final class HttpMlClient implements MlClientInterface
         private readonly string $mlBaseUrl,
         #[Autowire('%env(ML_INTERNAL_TOKEN)%')]
         private readonly string $internalToken,
+        #[Autowire(service: 'cache.app')]
+        private readonly ?CacheItemPoolInterface $cache = null,
     ) {
     }
 
@@ -174,6 +177,38 @@ final class HttpMlClient implements MlClientInterface
 
             return $response->getStatusCode() < 400 ? $response->toArray(false) : [];
         } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Appelé à chaque recherche : si le service ML ne répond pas, on ne réessaie pas avant
+     * une minute, pour que la recherche par mots-clés reste rapide.
+     */
+    public function embed(string $text): array
+    {
+        $down = $this->cache?->getItem('ml_embed_down');
+        if (null !== $down && $down->isHit()) {
+            return [];
+        }
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/embed', [
+                'headers' => $this->headers(),
+                'json' => ['text' => mb_substr($text, 0, 2000)],
+                'timeout' => 3,
+                'max_duration' => 5,
+            ]);
+            if ($response->getStatusCode() >= 400) {
+                return [];
+            }
+            $vector = $response->toArray(false)['embedding'] ?? [];
+
+            return is_array($vector) ? array_values(array_map('floatval', $vector)) : [];
+        } catch (\Throwable) {
+            if (null !== $down && null !== $this->cache) {
+                $this->cache->save($down->set(true)->expiresAfter(60));
+            }
+
             return [];
         }
     }

@@ -4,6 +4,8 @@ parameters:
     veille_default_max_per_hour: 6
     whatsapp_allow_groups: false
     frontend_default_url: 'http://localhost:3000'
+    # sync : la collecte s'exécute dans la requête (développement) ; worker : elle part dans la file (Docker).
+    crawler_mode_default: 'sync'
 
 services:
     _defaults:
@@ -21,6 +23,7 @@ services:
     App\Domain\Check\CheckStore: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCheckStore'
     App\Domain\Crawl\CrawlJobRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineCrawlJobRepository'
     App\Domain\Source\SourceRepository: '@App\Infrastructure\Source\JsonSourceRepository'
+    App\Domain\Article\EmbeddingStore: '@App\Infrastructure\Persistence\PgvectorEmbeddingStore'
     App\Domain\Source\SourceRatingRepository: '@App\Infrastructure\Persistence\Doctrine\Repository\DoctrineSourceRatingRepository'
     App\Domain\Port\MlClientInterface: '@App\Infrastructure\Ml\HttpMlClient'
     App\Domain\Shared\Clock: '@App\Infrastructure\Shared\SystemClock'

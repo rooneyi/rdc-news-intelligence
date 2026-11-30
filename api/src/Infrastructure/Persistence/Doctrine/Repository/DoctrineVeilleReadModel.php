@@ -7,6 +7,7 @@ namespace App\Infrastructure\Persistence\Doctrine\Repository;
 use App\Domain\Rdc\RdcCatalog;
 use App\Domain\Veille\VeilleReadModel;
 use App\Infrastructure\Persistence\Doctrine\Entity\ArticleEntity;
+use App\Domain\Article\EmbeddingStore;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class DoctrineVeilleReadModel implements VeilleReadModel
@@ -14,6 +15,7 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DoctrineArticleRepository $articles,
+        private readonly EmbeddingStore $embeddings,
     ) {
     }
 
@@ -28,6 +30,7 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         int $offset,
         string $sort = 'date',
         ?string $tone = null,
+        ?array $queryVector = null,
     ): array {
         $where = [];
         $params = [];
@@ -61,6 +64,9 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         }
 
         $q = null !== $q ? trim($q) : null;
+        if (null !== $q && '' !== $q && null !== $queryVector && [] !== $queryVector) {
+            return $this->hybrid($q, $queryVector, $where, $params, $limit, $offset, $sort);
+        }
         $rank = null;
         if (null !== $q && '' !== $q) {
             // Recherche plein texte (français, sans accents, syntaxe « web » : "expression exacte", -exclu, OR).
@@ -91,6 +97,71 @@ final class DoctrineVeilleReadModel implements VeilleReadModel
         $ids = array_map('intval', $this->em->getConnection()->fetchFirstColumn($sql, $params));
 
         return ['total' => $total, 'items' => $this->load($ids)];
+    }
+
+    private const RRF_K = 60;
+    private const HYBRID_CANDIDATES = 200;
+    private const MIN_SEMANTIC_SIMILARITY = 0.45;
+
+    /**
+     * Recherche hybride : mots-clés (plein texte) et sens (pgvector), fusionnés par
+     * « reciprocal rank fusion » : score = somme des 1 / (60 + rang) dans chaque liste.
+     * Un article bien classé par les deux méthodes passe devant ; un article trouvé par
+     * le sens seul (synonyme, autre langue) remonte quand même.
+     *
+     * @param list<float>          $vector
+     * @param list<string>         $where
+     * @param array<string, mixed> $params
+     *
+     * @return array{total: int, items: list<\App\Domain\Article\Article>, mode: string}
+     */
+    private function hybrid(string $q, array $vector, array $where, array $params, int $limit, int $offset, string $sort): array
+    {
+        $db = $this->em->getConnection();
+        $fts = array_merge($where, ["rdc_search_document(a.title, a.content) @@ websearch_to_tsquery('french', rdc_unaccent(:q))"]);
+        $keyword = array_map('intval', $db->fetchFirstColumn(
+            'SELECT a.id FROM articles a WHERE '.implode(' AND ', $fts)
+            ." ORDER BY ts_rank_cd(rdc_search_document(a.title, a.content), websearch_to_tsquery('french', rdc_unaccent(:q))) DESC, a.id DESC"
+            .' LIMIT '.self::HYBRID_CANDIDATES,
+            $params + ['q' => $q],
+        ));
+        if ([] === $keyword) {
+            // Mot partiel ou nom propre mal découpé (ex. « Kamitu ») : correspondance de sous-chaîne.
+            $keyword = array_map('intval', $db->fetchFirstColumn(
+                'SELECT a.id FROM articles a WHERE '.implode(' AND ', array_merge($where, [
+                    '(rdc_unaccent(lower(a.title)) LIKE rdc_unaccent(:like) OR rdc_unaccent(lower(a.content)) LIKE rdc_unaccent(:like))',
+                ]))
+                .' ORDER BY CASE WHEN rdc_unaccent(lower(a.title)) LIKE rdc_unaccent(:like) THEN 0 ELSE 1 END, a.id DESC LIMIT '.self::HYBRID_CANDIDATES,
+                $params + ['like' => '%'.mb_strtolower($q).'%'],
+            ));
+        }
+        $semantic = array_keys($this->embeddings->nearest(
+            $vector,
+            [] !== $where ? $where : ['TRUE'],
+            $params,
+            self::MIN_SEMANTIC_SIMILARITY,
+            self::HYBRID_CANDIDATES,
+        ));
+
+        $scores = [];
+        foreach ([$keyword, $semantic] as $list) {
+            foreach ($list as $rank => $id) {
+                $scores[$id] = ($scores[$id] ?? 0.0) + 1.0 / (self::RRF_K + $rank + 1);
+            }
+        }
+        if ([] === $scores) {
+            return ['total' => 0, 'items' => [], 'mode' => 'hybride'];
+        }
+        arsort($scores);
+        $ids = array_keys($scores);
+        if ('pertinence' !== $sort) {
+            $ids = array_map('intval', $db->fetchFirstColumn(
+                'SELECT id FROM articles WHERE id IN ('.implode(',', $ids).') ORDER BY COALESCE(published_ts, created_at) DESC, id DESC',
+            ));
+        }
+        $page = array_slice($ids, max(0, $offset), max(1, min(100, $limit)));
+
+        return ['total' => count($ids), 'items' => $this->load($page), 'mode' => 'hybride'];
     }
 
     /** @param list<string> $where @param array<string, mixed> $params */

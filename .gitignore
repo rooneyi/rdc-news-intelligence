@@ -70,3 +70,4 @@ _deploy*.py
 # Journaux locaux
 api/docker-api.log
 start-windows.log
+api/.env.local
