@@ -111,6 +111,8 @@ def test_index_stores_rdc_metadata(client):
         headers=H,
     )
     assert r.json()["context"]["provinces"] == ["NK"]
+    # Le vecteur est renvoyé pour être stocké côté API (pgvector).
+    assert isinstance(r.json()["embedding"], list) and len(r.json()["embedding"]) > 0
     _, metas = store.added[-1]
     assert metas[0]["p_NK"] is True and metas[0]["t_securite"] is True
 

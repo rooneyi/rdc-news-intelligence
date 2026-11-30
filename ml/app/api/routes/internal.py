@@ -290,5 +290,5 @@ def index_article(
         "id": article.id,
         "context": ctx.to_dict(),
         "embedding": [float(x) for x in embedding],
-        "model": embedding_service.model_name,
+        "model": getattr(embedding_service, "model_name", "inconnu"),
     }
