@@ -48,7 +48,7 @@ function ArticlesPage() {
   const navigate = useNavigate({ from: '/articles' })
   const [meta, setMeta] = useState<Meta | null>(null)
   const [facets, setFacets] = useState<Facets | null>(null)
-  const [data, setData] = useState<{ total: number; items: VeilleArticle[] } | null>(null)
+  const [data, setData] = useState<{ total: number; items: VeilleArticle[]; search?: 'hybride' | 'mots-cles' | null } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [q, setQ] = useState(search.q ?? '')
@@ -234,7 +234,9 @@ function ArticlesPage() {
             {loading
               ? 'Chargement…'
               : data
-                ? `${data.total.toLocaleString('fr-FR')} article${data.total > 1 ? 's' : ''}${search.q ? ` pour « ${search.q} »` : ''}`
+                ? `${data.total.toLocaleString('fr-FR')} article${data.total > 1 ? 's' : ''}${search.q ? ` pour « ${search.q} »` : ''}${
+                    data.search === 'hybride' ? ' · recherche par mots-clés et par le sens' : ''
+                  }`
                 : ''}
           </p>
           {error ? <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-[var(--danger-ink)]">{error}</p> : null}

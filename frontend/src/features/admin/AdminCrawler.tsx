@@ -6,6 +6,11 @@ type Status = {
   status?: string
   sourcesEnabled?: number
   message?: string
+  pending?: number
+  mode?: 'sync' | 'worker'
+  lastScheduledAt?: string | null
+  vectors?: number
+  articles?: number
   latest?: null | {
     status?: string
     saved?: number
@@ -28,7 +33,7 @@ const KIND: Record<string, string> = {
   international: 'International',
 }
 
-const STATUS: Record<string, string> = { completed: 'terminée', failed: 'en échec', running: 'en cours', busy: 'occupée' }
+const STATUS: Record<string, string> = { completed: 'terminée', failed: 'en échec', running: 'en cours', queued: 'en attente', busy: 'occupée' }
 
 const FILTERS = [
   { code: 'all', label: 'Toutes' },
@@ -74,6 +79,14 @@ export function AdminCrawler() {
   useEffect(() => {
     void refresh()
   }, [])
+
+  // Collecte en arrière-plan : on suit son avancement toutes les 5 secondes.
+  const active = Boolean(status?.running) || (status?.pending ?? 0) > 0
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => void refresh(), 5000)
+    return () => clearInterval(t)
+  }, [active])
 
   async function run(sourceId?: string) {
     setBusy(sourceId ?? '__all__')
@@ -131,11 +144,21 @@ export function AdminCrawler() {
             <h2 className="text-base font-semibold">Collecte</h2>
             <p className="mt-1 text-sm text-[var(--ink-soft)]" aria-live="polite">
               {status?.running
-                ? 'Une collecte est en cours…'
+                ? 'Une collecte est en cours… (la page se met à jour toute seule)'
+                : (status?.pending ?? 0) > 0
+                  ? 'Collecte en attente : le worker la démarre dans quelques secondes.'
                 : status?.latest
                   ? `Dernière collecte : ${STATUS[status.latest.status ?? ''] ?? status.latest.status ?? '—'} · ${status.latest.saved ?? 0} nouveaux, ${status.latest.skipped ?? 0} déjà connus · ${ago(status.latest.endedAt ?? status.latest.startedAt ?? null)}`
                   : 'Aucune collecte enregistrée.'}
             </p>
+            {status?.mode === 'worker' || status?.articles ? (
+              <p className="mt-1 text-xs text-[var(--ink-soft)]">
+                {status?.mode === 'worker'
+                  ? `Collecte automatique toutes les 30 min${status.lastScheduledAt ? ` · dernière ${ago(status.lastScheduledAt)}` : ''}`
+                  : 'Collecte manuelle uniquement (pas de worker)'}
+                {status?.articles ? ` · ${status.vectors ?? 0} / ${status.articles} articles vectorisés` : ''}
+              </p>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="limit" className="text-sm text-[var(--ink-soft)]">Articles max</label>
@@ -145,7 +168,7 @@ export function AdminCrawler() {
             <button
               type="button"
               onClick={() => void run()}
-              disabled={busy !== null || Boolean(status?.running)}
+              disabled={busy !== null || active}
               className="h-10 rounded-md bg-[var(--brand)] px-4 text-sm font-medium text-[var(--on-brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50"
             >
               {busy === '__all__' ? 'Collecte en cours…' : 'Lancer une collecte'}

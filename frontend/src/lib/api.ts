@@ -282,7 +282,7 @@ export function getPublicStats(): Promise<PublicStats> {
   return apiGet<PublicStats>('/api/v1/stats')
 }
 
-export function getArticles(query: ArticleQuery): Promise<{ total: number; page: number; limit: number; items: VeilleArticle[] }> {
+export function getArticles(query: ArticleQuery): Promise<{ total: number; page: number; limit: number; items: VeilleArticle[]; search?: 'hybride' | 'mots-cles' | null }> {
   return apiGet(`/api/v1/articles${qs(query)}`)
 }
 
