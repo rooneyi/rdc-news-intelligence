@@ -37,8 +37,8 @@ function SignauxPage() {
   return (
     <AppShell breadcrumb={['RDC News Intelligence', 'Signaux']}>
 
-      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <aside className="hidden lg:order-2 lg:block">
           <nav aria-label="Sur cette page" className="sticky top-24 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm">
             <p className="font-semibold">Sur cette page</p>
             <ul className="mt-3 flex flex-col gap-1 text-[var(--ink-soft)]">

@@ -143,8 +143,8 @@ function ArticlesPage() {
   return (
     <AppShell breadcrumb={['RDC News Intelligence', 'Articles']}>
 
-      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">{facetPanel}</aside>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <aside className="hidden lg:order-2 lg:block">{facetPanel}</aside>
 
         <section className="min-w-0 max-w-[680px]">
           <h1 className="text-2xl font-semibold tracking-tight">Articles</h1>

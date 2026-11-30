@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AppLayout, Icons } from '#/components/site/AppLayout'
+import { AppShell } from '#/components/AppShell'
 import { LogoMark } from '#/components/site/Logo'
 import { ArticleCard } from '#/features/articles/ArticleCard'
 import { FacetGroup } from '#/features/articles/FacetPanel'
@@ -14,7 +14,7 @@ import {
   type ProvinceStat,
   type VeilleArticle,
 } from '#/lib/api'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { clearHistory, folders, moveToFolder, toggleSaved, useLibrary } from '#/lib/library'
 import { formatDateFr } from '#/features/articles/ArticleCard'
 import { ProvinceTileMap } from './ProvinceTileMap'
@@ -30,7 +30,10 @@ const PERIODS = [
 export function VeilleDashboard() {
   const [token, setToken] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
-  const [view, setView] = useState<View>('fil')
+  const navigate = useNavigate()
+  const rawView = useRouterState({ select: (st) => (st.location.search as { vue?: string }).vue })
+  const view: View = (['fil', 'carte', 'note', 'enregistres', 'historique'] as const).includes(rawView as View) ? (rawView as View) : 'fil'
+  const setView = (v: View) => void navigate({ to: '/veille', search: v === 'fil' ? {} : { vue: v } })
   const [meta, setMeta] = useState<Meta | null>(null)
   const [days, setDays] = useState(7)
   const [province, setProvince] = useState<string | null>(null)
@@ -124,35 +127,22 @@ export function VeilleDashboard() {
   )
 
   return (
-    <AppLayout
-      product="Espace veille"
-      breadcrumb={['Veille', titles[view]]}
-      sections={[
-        {
-          title: 'Vos contenus',
-          items: [
-            { label: 'Fil d’actualité', icon: Icons.feed, active: view === 'fil', onClick: () => setView('fil') },
-            { label: 'Carte des provinces', icon: Icons.map, active: view === 'carte', onClick: () => setView('carte') },
-            { label: 'Note de veille', icon: Icons.note, active: view === 'note', onClick: () => setView('note') },
-            { label: `Enregistrés${library.saved.length ? ` · ${library.saved.length}` : ''}`, icon: Icons.bookmark, active: view === 'enregistres', onClick: () => setView('enregistres') },
-            { label: 'Historique', icon: Icons.history, active: view === 'historique', onClick: () => setView('historique') },
-          ],
-        },
-        {
-          title: 'Liens',
-          items: [
-            { label: 'Signaux et angles morts', icon: Icons.pulse, to: '/signaux' },
-            { label: 'Acteurs', icon: Icons.feed, to: '/acteurs' },
-            { label: 'Articles publics', icon: Icons.globe, to: '/articles' },
-            { label: 'Changer de jeton', icon: Icons.out, onClick: () => { clearVeilleToken(); setToken(null) } },
-          ],
-        },
-      ]}
+    <AppShell
+      breadcrumb={[{ label: 'Ma veille', to: '/veille' }, titles[view]]}
+      actions={
+        <button
+          type="button"
+          onClick={() => { clearVeilleToken(); setToken(null) }}
+          className="hidden rounded-md px-2.5 py-1 text-xs text-[var(--ink-soft)] hover:bg-[var(--muted)] hover:text-[var(--ink)] sm:block"
+        >
+          Changer de jeton
+        </button>
+      }
     >
       {error ? <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-[var(--danger-ink)]">{error}</p> : null}
 
-      <div className={view === 'enregistres' || view === 'historique' ? '' : 'grid gap-8 xl:grid-cols-[230px_minmax(0,1fr)]'}>
-        {view === 'enregistres' || view === 'historique' ? null : <aside>{filters}</aside>}
+      <div className={view === 'enregistres' || view === 'historique' ? '' : 'grid gap-8 xl:grid-cols-[minmax(0,1fr)_240px]'}>
+        {view === 'enregistres' || view === 'historique' ? null : <aside className="xl:order-2">{filters}</aside>}
 
         <section className="min-w-0">
           {view === 'fil' ? (
@@ -324,7 +314,7 @@ export function VeilleDashboard() {
           ) : null}
         </section>
       </div>
-    </AppLayout>
+    </AppShell>
   )
 }
 

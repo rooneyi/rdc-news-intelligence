@@ -55,8 +55,8 @@ function ActeursPage() {
 
   return (
     <AppShell breadcrumb={['RDC News Intelligence', 'Acteurs']}>
-      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
-        <aside>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <aside className="lg:order-2">
           <nav aria-label="Filtres des acteurs" className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 py-1">
             <FacetGroup title="Période" options={PERIODS} selected={String(days)} onSelect={(c) => set({ days: c ? Number(c) : undefined })} />
             <FacetGroup

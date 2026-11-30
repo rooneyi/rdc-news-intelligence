@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
-import { AppLayout, Icons } from '#/components/site/AppLayout'
-import { getAdminEmail, getAdminToken, logout } from '#/lib/api'
+import { AppShell } from '#/components/AppShell'
+import { getAdminToken } from '#/lib/api'
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: ({ location }) => {
@@ -16,12 +16,12 @@ export const Route = createFileRoute('/admin')({
 })
 
 const PAGES = [
-  { to: '/admin', label: 'Tableau de bord', icon: Icons.home },
-  { to: '/admin/crawler', label: 'Crawler et sources', icon: Icons.spider },
-  { to: '/admin/corpus', label: 'Corpus', icon: Icons.db },
-  { to: '/admin/medias', label: 'Crédibilité des médias', icon: Icons.shield },
-  { to: '/admin/rumeurs', label: 'Rumeurs', icon: Icons.chat },
-  { to: '/admin/alerts', label: 'Alertes', icon: Icons.bell },
+  { to: '/admin', label: 'Tableau de bord' },
+  { to: '/admin/crawler', label: 'Crawler et sources' },
+  { to: '/admin/corpus', label: 'Corpus' },
+  { to: '/admin/medias', label: 'Crédibilité des médias' },
+  { to: '/admin/rumeurs', label: 'Rumeurs' },
+  { to: '/admin/alerts', label: 'Alertes' },
 ] as const
 
 function AdminLayout() {
@@ -41,28 +41,8 @@ function AdminLayout() {
   if (!ready) return null
   const current = PAGES.find((p) => p.to === pathname) ?? PAGES[0]
   return (
-    <AppLayout
-      product="Administration"
-      breadcrumb={['Administration', current.label]}
-      sections={[
-        { title: 'Pilotage', items: PAGES.map((p) => ({ label: p.label, icon: p.icon, to: p.to, active: p.to === pathname })) },
-        {
-          title: 'Liens',
-          items: [
-            { label: 'Espace veille', icon: Icons.map, to: '/veille' },
-            { label: 'Site public', icon: Icons.globe, to: '/' },
-            {
-              label: `Se déconnecter${getAdminEmail() ? ` (${getAdminEmail()})` : ''}`,
-              icon: Icons.out,
-              onClick: () => {
-                void logout().then(() => navigate({ to: '/admin/login' }))
-              },
-            },
-          ],
-        },
-      ]}
-    >
+    <AppShell breadcrumb={[{ label: 'Administration', to: '/admin' }, current.label]}>
       <Outlet />
-    </AppLayout>
+    </AppShell>
   )
 }

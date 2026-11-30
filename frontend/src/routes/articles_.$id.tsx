@@ -169,8 +169,8 @@ function ArticlePage() {
       actions={headerActions}
     >
 
-      <div className="grid gap-8 lg:grid-cols-[230px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <aside className="hidden lg:order-2 lg:block">
           <nav aria-label="Autour de l’article" className="sticky top-24 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4">
             <p className="flex items-center gap-2 text-sm font-semibold">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m6 9 6 6 6-6" /></svg>

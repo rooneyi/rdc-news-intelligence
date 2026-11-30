@@ -7,6 +7,7 @@ export type AppNavItem = {
   label: string
   icon: ReactNode
   to?: string
+  search?: Record<string, unknown>
   active?: boolean
   onClick?: () => void
 }
@@ -71,9 +72,9 @@ export function AppLayout({
                   : 'text-[var(--ink)] hover:bg-[var(--sidebar-accent)]'
               }`
               return (
-                <li key={item.label}>
+                <li key={`${item.label}-${String(item.search?.vue ?? '')}`}>
                   {item.to ? (
-                    <Link to={item.to} className={cls} onClick={() => setOpen(false)} aria-current={item.active ? 'page' : undefined}>
+                    <Link to={item.to} search={(item.search ?? {}) as never} className={cls} onClick={() => setOpen(false)} aria-current={item.active ? 'page' : undefined}>
                       {item.icon}
                       <span className="truncate">{item.label}</span>
                     </Link>
