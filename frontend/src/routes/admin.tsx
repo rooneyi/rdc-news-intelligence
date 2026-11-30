@@ -1,6 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Outlet, createFileRoute, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { AppLayout, Icons } from '#/components/site/AppLayout'
-import { clearAdminToken, getAdminToken } from '#/lib/api'
+import { getAdminEmail, getAdminToken, logout } from '#/lib/api'
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: ({ location }) => {
@@ -8,7 +9,7 @@ export const Route = createFileRoute('/admin')({
     if (typeof window === 'undefined') return
     if (location.pathname === '/admin/login') return
     if (!getAdminToken()) {
-      throw redirect({ to: '/admin/login' })
+      throw redirect({ to: '/admin/login', search: { next: location.pathname } })
     }
   },
   component: AdminLayout,
@@ -26,7 +27,18 @@ const PAGES = [
 function AdminLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname }).replace(/\/$/, '') || '/'
   const navigate = useNavigate()
+  const [ready, setReady] = useState(false)
+  // Le rendu serveur ne voit pas la session (sessionStorage) : on vérifie une fois dans le navigateur.
+  useEffect(() => {
+    if (pathname === '/admin/login') return
+    if (!getAdminToken()) {
+      void navigate({ to: '/admin/login', search: { next: pathname } })
+    } else {
+      setReady(true)
+    }
+  }, [pathname, navigate])
   if (pathname === '/admin/login') return <Outlet />
+  if (!ready) return null
   const current = PAGES.find((p) => p.to === pathname) ?? PAGES[0]
   return (
     <AppLayout
@@ -40,11 +52,10 @@ function AdminLayout() {
             { label: 'Espace veille', icon: Icons.map, to: '/veille' },
             { label: 'Site public', icon: Icons.globe, to: '/' },
             {
-              label: 'Se déconnecter',
+              label: `Se déconnecter${getAdminEmail() ? ` (${getAdminEmail()})` : ''}`,
               icon: Icons.out,
               onClick: () => {
-                clearAdminToken()
-                void navigate({ to: '/admin/login' })
+                void logout().then(() => navigate({ to: '/admin/login' }))
               },
             },
           ],

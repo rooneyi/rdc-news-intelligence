@@ -19,6 +19,47 @@ export function setAdminToken(token: string): void {
 
 export function clearAdminToken(): void {
   sessionStorage.removeItem(ADMIN_TOKEN_KEY)
+  sessionStorage.removeItem(ADMIN_EMAIL_KEY)
+}
+
+const ADMIN_EMAIL_KEY = 'rdc_admin_email'
+
+export function getAdminEmail(): string | null {
+  if (typeof sessionStorage === 'undefined') return null
+  return sessionStorage.getItem(ADMIN_EMAIL_KEY)
+}
+
+export type LoginResult = { token: string; user: { email: string; roles: string[] }; expiresAt: string }
+
+/** Connexion par e-mail et mot de passe ; la session (12 h) vit dans l'onglet, jamais dans le stockage durable. */
+export async function login(email: string, password: string): Promise<LoginResult> {
+  const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new Error(await readError(res))
+  const data = (await res.json()) as LoginResult
+  setAdminToken(data.token)
+  sessionStorage.setItem(ADMIN_EMAIL_KEY, data.user.email)
+  return data
+}
+
+export async function logout(): Promise<void> {
+  const token = getAdminToken()
+  clearAdminToken()
+  if (!token) return
+  await fetch(`${API_BASE}/api/v1/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined)
+}
+
+/** Session refusée par l'API (expirée, fermée) : retour à la page de connexion. */
+function onUnauthorized(): never {
+  clearAdminToken()
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin/login')) {
+    window.location.assign(`/admin/login?expired=1&next=${encodeURIComponent(window.location.pathname)}`)
+  }
+  throw new Error('Session expirée : reconnectez-vous.')
 }
 
 async function readError(res: Response): Promise<string> {
@@ -35,6 +76,7 @@ export async function apiGet<T>(path: string, opts?: { admin?: boolean }): Promi
     headers.Authorization = `Bearer ${token}`
   }
   const res = await fetch(`${API_BASE}${path}`, { headers, cache: 'no-store' })
+  if (res.status === 401 && opts?.admin) onUnauthorized()
   if (!res.ok) throw new Error(await readError(res))
   return res.json() as Promise<T>
 }
@@ -58,6 +100,7 @@ export async function apiPostJson<T>(
     headers,
     body: JSON.stringify(body),
   })
+  if (res.status === 401 && opts?.admin) onUnauthorized()
   if (!res.ok) throw new Error(await readError(res))
   if (res.status === 204) return undefined as T
   const text = await res.text()
