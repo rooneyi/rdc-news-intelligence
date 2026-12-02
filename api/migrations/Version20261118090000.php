@@ -31,8 +31,8 @@ final class Version20261118090000 extends AbstractMigration
             CREATE OR REPLACE FUNCTION rdc_search_document(title text, content text) RETURNS tsvector
             LANGUAGE sql IMMUTABLE PARALLEL SAFE
             AS $$
-                SELECT setweight(to_tsvector('french', rdc_unaccent(coalesce($1, ''))), 'A')
-                    || setweight(to_tsvector('french', rdc_unaccent(left(coalesce($2, ''), 20000))), 'B')
+                SELECT setweight(to_tsvector('french'::regconfig, public.rdc_unaccent(coalesce($1, ''))), 'A')
+                    || setweight(to_tsvector('french'::regconfig, public.rdc_unaccent(left(coalesce($2, ''), 20000))), 'B')
             $$
             SQL);
         $this->addSql('CREATE INDEX articles_search_idx ON articles USING GIN (rdc_search_document(title, content))');
