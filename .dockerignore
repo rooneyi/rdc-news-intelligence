@@ -1,0 +1,19 @@
+# Contexte de build des images de production (api, web) : uniquement le code utile.
+.git
+**/node_modules
+**/.env
+**/.env.*
+!infra/.env.prod.example
+api/vendor
+api/var
+api/docker-api.log
+frontend/dist
+frontend/_deploy*.py
+**/_deploy*.py
+mobile
+thesis
+ml
+Claude outputs
+*.pptx
+*.docx
+*.pdf

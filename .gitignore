@@ -71,3 +71,6 @@ _deploy*.py
 api/docker-api.log
 start-windows.log
 api/.env.local
+
+# Production
+infra/.env.prod

@@ -1,0 +1,141 @@
+# Production sur un VPS : un seul point d'entrée (Caddy), aucun autre port ouvert.
+# Secrets et domaine dans infra/.env.prod (créé par deploy/remote-up.sh).
+# Lancement : docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Avec Mistral (Ollama, ~4 Go de RAM en plus) : ajouter --profile llm.
+name: rdc-news
+
+x-api-env: &api-env
+  APP_ENV: prod
+  APP_DEBUG: "0"
+  APP_SECRET: ${APP_SECRET}
+  DATABASE_URL: "postgresql://app:${POSTGRES_PASSWORD}@postgres:5432/app?serverVersion=16&charset=utf8"
+  ML_SERVICE_BASE_URL: "http://ml:8000"
+  ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN}
+  ADMIN_API_TOKEN: ${ADMIN_API_TOKEN}
+  DEFAULT_URI: ${PUBLIC_URL}
+  CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN}
+  CRAWLER_MODE: worker
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    build: { context: ., dockerfile: postgres.Dockerfile }
+    image: rdc-postgres:16-pgvector
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: app
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: always
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    logging: *logging
+
+  api:
+    build: { context: .., dockerfile: infra/api.prod.Dockerfile }
+    image: rdc-api:prod
+    environment:
+      <<: *api-env
+      RUN_MIGRATIONS: "1"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: always
+    logging: *logging
+
+  # Collecte autonome : toutes les 30 min + demandes de l'admin + rattrapage enrichissement/vecteurs.
+  # « restart: always » : relancé après une erreur ou un redémarrage du serveur.
+  crawler:
+    image: rdc-api:prod
+    environment: *api-env
+    command: ["php", "bin/console", "app:crawler:worker", "--interval=30", "--limit=50"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: always
+    logging: *logging
+
+  ml:
+    build: { context: ../ml, dockerfile: ../infra/ml.Dockerfile }
+    image: rdc-ml:prod
+    environment:
+      ML_INTERNAL_TOKEN: ${ML_INTERNAL_TOKEN}
+      REDIS_URL: "redis://redis:6379/0"
+      OLLAMA_HOST: "http://ollama:11434"
+      OLLAMA_MODEL: mistral
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: app
+      DB_USER: app
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../ml/app:/app/app:ro
+      - ml_data:/app/data
+      - ml_models:/models
+    depends_on: [redis, postgres]
+    restart: always
+    logging: *logging
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [llm]
+    volumes: [ollama_models:/root/.ollama]
+    restart: always
+    logging: *logging
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    profiles: [llm]
+    environment: { OLLAMA_HOST: "http://ollama:11434" }
+    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull mistral"]
+    depends_on: [ollama]
+    restart: "no"
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/web.prod.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${PUBLIC_URL}
+    image: rdc-web:prod
+    depends_on: [api]
+    restart: always
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports:
+      - "${HTTP_BIND:-80}:80"
+      - "${HTTPS_BIND:-443}:443"
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [api, web]
+    restart: always
+    logging: *logging
+
+volumes:
+  pgdata:
+  ml_data:
+  ml_models:
+  ollama_models:
+  caddy_data:
+  caddy_config:

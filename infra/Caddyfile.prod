@@ -1,0 +1,16 @@
+# Point d'entrée unique : /api → Symfony, le reste → site.
+# SITE_ADDRESS = nom de domaine (HTTPS automatique Let's Encrypt) ou « :80 » derrière un autre proxy.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy api:80
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
