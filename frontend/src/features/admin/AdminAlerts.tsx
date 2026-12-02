@@ -8,7 +8,7 @@ type Rule = {
   id: number
   name: string
   description: string
-  channel: 'whatsapp' | 'webhook'
+  channel: 'whatsapp' | 'telegram' | 'webhook'
   target: string
   highOnly: boolean
   active: boolean
@@ -80,8 +80,9 @@ export function AdminAlerts() {
               <select className="h-10 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
                 <option value="webhook">Webhook (Slack, Teams, n8n…)</option>
                 <option value="whatsapp">WhatsApp</option>
+                <option value="telegram">Telegram</option>
               </select>
-              <Input className="flex-1" placeholder={form.channel === 'webhook' ? 'https://…' : '243XXXXXXXXX@s.whatsapp.net'} value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
+              <Input className="flex-1" placeholder={form.channel === 'webhook' ? 'https://…' : form.channel === 'telegram' ? 'Identifiant du chat Telegram (ex. -1001234567890)' : '243XXXXXXXXX@s.whatsapp.net'} value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
             </div>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={form.highOnly} onChange={(e) => setForm({ ...form, highOnly: e.target.checked })} />
