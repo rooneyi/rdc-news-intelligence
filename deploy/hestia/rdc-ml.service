@@ -1,0 +1,17 @@
+[Unit]
+Description=RDC News Intelligence - service ML (FastAPI)
+After=network.target postgresql.service redis.service ollama.service
+
+[Service]
+User=rooney
+Group=rooney
+WorkingDirectory=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/ml
+EnvironmentFile=/etc/rdc-news/ml.env
+ExecStart=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/ml/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8010 --workers 1
+Restart=always
+RestartSec=10
+MemoryMax=3G
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

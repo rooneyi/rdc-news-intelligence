@@ -1,0 +1,19 @@
+[Unit]
+Description=RDC News Intelligence - collecte autonome (toutes les 30 min + file admin + enrichissement)
+After=network.target postgresql.service rdc-ml.service
+Wants=rdc-ml.service
+
+[Service]
+User=rooney
+Group=rooney
+WorkingDirectory=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/api
+ExecStart=/usr/bin/php8.4 bin/console app:crawler:worker --interval=30 --limit=50 --no-interaction
+Restart=always
+RestartSec=15
+# Redémarrage préventif toutes les 12 h (mémoire PHP longue durée).
+RuntimeMaxSec=12h
+Nice=10
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

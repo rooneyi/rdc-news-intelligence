@@ -1,0 +1,16 @@
+[Unit]
+Description=RDC News Intelligence - site (TanStack Start / srvx)
+After=network.target
+
+[Service]
+User=rooney
+Group=rooney
+WorkingDirectory=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/frontend
+Environment=NODE_ENV=production
+ExecStart=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/frontend/node_modules/.bin/srvx --prod --entry dist/server/server.js --static ../client --port 3010 --host 127.0.0.1
+Restart=always
+RestartSec=5
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target
