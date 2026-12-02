@@ -48,7 +48,7 @@ final class AlertDispatcher
             $ok = $this->notifier->send(
                 $rule->channel(),
                 $rule->target(),
-                self::format($rule->name(), $article, 'whatsapp' === $rule->channel()),
+                self::format($rule->name(), $article, in_array($rule->channel(), ['whatsapp', 'telegram'], true)),
                 ['rule' => $rule->toArray(true), 'article' => $article->toArray()],
             );
             $this->log->record($rule->id(), $article->id(), $ok ? 'sent' : 'failed', $ok ? null : 'canal indisponible');

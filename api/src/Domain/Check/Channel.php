@@ -10,4 +10,5 @@ enum Channel: string
     case Mobile = 'mobile';
     case Admin = 'admin';
     case Whatsapp = 'whatsapp';
+    case Telegram = 'telegram';
 }

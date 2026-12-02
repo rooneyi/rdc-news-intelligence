@@ -2,7 +2,9 @@
 
 parameters:
     veille_default_max_per_hour: 6
-    whatsapp_allow_groups: false
+    # Groupes : le bot n'y répond qu'aux mentions, réponses, commandes et messages transférés sur la RDC.
+    whatsapp_allow_groups: true
+    messaging_group_auto_check: true
     frontend_default_url: 'http://localhost:3000'
     # sync : la collecte s'exécute dans la requête (développement) ; worker : elle part dans la file (Docker).
     crawler_mode_default: 'sync'

@@ -55,4 +55,11 @@ interface MlClientInterface
      * @return array{text?: string, language?: string, language_probability?: float, duration?: float, context?: array<string, mixed>|null, error?: string}
      */
     public function transcribe(string $audio, string $filename = 'voice.ogg', ?string $languageHint = null): array;
+
+    /**
+     * Image → texte lu (OCR Tesseract côté ML), pour les captures d'écran et faux communiqués.
+     *
+     * @return array{text?: string, error?: string}
+     */
+    public function ocr(string $image, string $filename = 'image.jpg'): array;
 }

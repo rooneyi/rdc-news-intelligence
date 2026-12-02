@@ -16,7 +16,7 @@ use App\Domain\Rdc\RdcCatalog;
  */
 final class WatchRule
 {
-    public const CHANNELS = ['whatsapp', 'webhook'];
+    public const CHANNELS = ['whatsapp', 'telegram', 'webhook'];
 
     /**
      * @param list<string> $provinces
@@ -57,7 +57,7 @@ final class WatchRule
         $channel = strtolower(trim($channel));
         $target = trim($target);
         if (!in_array($channel, self::CHANNELS, true)) {
-            throw new \InvalidArgumentException('Canal inconnu (whatsapp ou webhook).');
+            throw new \InvalidArgumentException('Canal inconnu (whatsapp, telegram ou webhook).');
         }
         if ('' === $target) {
             throw new \InvalidArgumentException('Destinataire obligatoire.');
@@ -208,7 +208,7 @@ final class WatchRule
     public function toArray(bool $maskTarget = true): array
     {
         $target = $this->target;
-        if ($maskTarget && 'whatsapp' === $this->channel) {
+        if ($maskTarget && in_array($this->channel, ['whatsapp', 'telegram'], true)) {
             // Minimisation : on n'affiche pas le numéro complet dans l'administration.
             $number = explode('@', $target)[0];
             $target = mb_substr($number, 0, 3).'•••'.mb_substr($number, -3);

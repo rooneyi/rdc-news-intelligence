@@ -1,0 +1,423 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\Messaging;
+
+use App\Application\Veille\DigestBuilder;
+use App\Domain\Check\Channel;
+use App\Domain\Check\CheckRequest;
+use App\Domain\Check\CheckStore;
+use App\Domain\Port\MlClientInterface;
+use App\Domain\Rdc\RdcCatalog;
+use App\Domain\Veille\WatchRule;
+use App\Domain\Veille\WatchRuleRepository;
+use App\Infrastructure\Messaging\InboundMessage;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+
+/**
+ * Assistant WhatsApp et Telegram, en privé comme dans les groupes : vérification d'un message écrit,
+ * vocal ou en image (capture d'écran, faux communiqué), alertes et note de veille.
+ *
+ * Dans un groupe, pour faire vérifier une rumeur : répondre au message suspect en mentionnant le bot
+ * (« @bot c'est vrai ? »), ou écrire /verifier en réponse. Le bot peut aussi réagir seul aux messages
+ * transférés qui parlent de la RDC (option MESSAGING_GROUP_AUTO_CHECK).
+ *
+ * Commandes (FR / kiswahili / lingala) :
+ *   AIDE · MSAADA · LISALISI            → mode d'emploi
+ *   SUIVRE Goma sécurité · FUATILIA …   → alerte (province, thème ou mot-clé)
+ *   MES ALERTES                         → liste
+ *   STOP · ACHA · TIKA                  → arrêter toutes ses alertes
+ *   RÉSUMÉ Nord-Kivu · MUHTASARI …      → note des 7 derniers jours
+ * Tout autre message est traité comme une information à vérifier dans les articles collectés.
+ */
+final class MessagingAssistant
+{
+    private const MAX_RULES_PER_CHAT = 5;
+
+    /** En dessous, le texte lu sur une image est jugé inexploitable (photo sans texte). */
+    public const MIN_OCR_LETTERS = 25;
+
+    public function __construct(
+        private readonly Gateways $gateways,
+        private readonly MlClientInterface $ml,
+        private readonly WatchRuleRepository $rules,
+        private readonly DigestBuilder $digest,
+        private readonly CheckStore $checks,
+        private readonly LoggerInterface $logger,
+        #[Autowire(service: 'limiter.whatsapp')]
+        private readonly RateLimiterFactory $limiter,
+        #[Autowire(service: 'limiter.messaging_group_auto')]
+        private readonly RateLimiterFactory $autoLimiter,
+        #[Autowire('%env(bool:default:messaging_group_auto_check:MESSAGING_GROUP_AUTO_CHECK)%')]
+        private readonly bool $autoCheckForwarded = true,
+    ) {
+    }
+
+    public function handle(InboundMessage $msg): void
+    {
+        $gw = $this->gateways->for($msg->channel);
+        $ownText = trim($gw->stripMention((string) $msg->text));
+
+        $reason = GroupPolicy::decide($msg, $ownText, $this->autoCheckForwarded);
+        if (null === $reason) {
+            return;
+        }
+        $auto = GroupPolicy::FORWARDED === $reason;
+        $limiter = $auto ? $this->autoLimiter : $this->limiter;
+        if (!$limiter->create(hash('sha256', $msg->channel.$msg->chatId))->consume(1)->isAccepted()) {
+            if (!$auto) {
+                $this->reply($msg, "Vous avez envoyé beaucoup de messages. Réessayez dans quelques minutes, s'il vous plaît.");
+            }
+
+            return;
+        }
+
+        // Commandes : sur le texte de la personne, pas sur le message cité.
+        $command = GroupPolicy::command($ownText);
+        $plain = null !== $command ? trim((string) preg_replace('/^\s*[\/!#]\p{L}+(@\S+)?/u', '', $ownText)) : $ownText;
+        if (!$auto && $this->handleCommand($msg, null !== $command ? $command.' '.$plain : $ownText)) {
+            return;
+        }
+
+        // « @bot vrai ? » ou « /verifier » en réponse à un message : on vérifie le message cité.
+        $checkQuoted = $msg->hasQuote() && !$auto && (in_array($command, ['verifier', 'verif', 'check', 'vrai', 'faux', 'thibitisha', 'kweli', 'solo'], true)
+            || self::isShortAsk($plain) || $msg->mentionsBot);
+        if ($checkQuoted) {
+            $this->checkContent($msg, $msg->quotedKind ?? 'text', $msg->quotedText, $msg->quotedMediaRef, $msg->quotedId, false);
+
+            return;
+        }
+        if ($msg->isGroup && '' === $plain && 'text' === $msg->kind) {
+            $this->reply($msg, "Répondez au message à vérifier en me mentionnant, ou écrivez /verifier suivi de l'information.", $msg->messageId);
+
+            return;
+        }
+
+        $this->checkContent($msg, $msg->kind, '' === $plain ? null : $plain, $msg->mediaRef, $msg->messageId, $auto);
+    }
+
+    /**
+     * Obtient le texte à vérifier (écrit, vocal transcrit ou lu sur l'image), puis répond.
+     * En mode spontané ($auto), tout échec ou hors-sujet se termine en silence.
+     */
+    private function checkContent(InboundMessage $msg, string $kind, ?string $text, ?string $mediaRef, ?string $replyTo, bool $auto): void
+    {
+        $replyTo = $msg->isGroup ? $replyTo : null;
+        $claim = trim((string) $text);
+        $prefix = '';
+
+        if ('voice' === $kind) {
+            $heard = $this->transcribe($msg, $mediaRef, $replyTo, $auto);
+            if (null === $heard) {
+                return;
+            }
+            $claim = $heard;
+            $prefix = sprintf("🎙️ J’ai compris : « %s »\n\n", mb_substr($heard, 0, 400));
+        } elseif ('image' === $kind) {
+            $read = null === $mediaRef ? '' : $this->readImage($msg, $mediaRef);
+            if (self::letters($read) < self::MIN_OCR_LETTERS && self::letters($claim) < self::MIN_OCR_LETTERS) {
+                if (!$auto) {
+                    $this->reply($msg, self::photoWithoutText(), $replyTo);
+                }
+
+                return;
+            }
+            if (self::letters($read) >= self::MIN_OCR_LETTERS) {
+                $claim = trim($claim."\n".$read);
+                $prefix = sprintf("🖼️ Texte lu sur l’image : « %s »\n\n", mb_substr(self::oneLine($read), 0, 300));
+            }
+        } elseif (!in_array($kind, ['text'], true)) {
+            if (!$auto) {
+                $this->reply($msg, self::help(), $replyTo);
+            }
+
+            return;
+        }
+
+        if ('' === $claim) {
+            if (!$auto) {
+                $this->reply($msg, self::help(), $replyTo);
+            }
+
+            return;
+        }
+        if ($auto && !GroupPolicy::looksLikeRdcClaim($claim)) {
+            return;
+        }
+
+        $this->answer($msg, $claim, $prefix.($auto ? "🔎 Ce message transféré circule. Voici ce qu’en disent les médias suivis :\n\n" : ''), $replyTo, $auto);
+    }
+
+    private function transcribe(InboundMessage $msg, ?string $mediaRef, ?string $replyTo, bool $auto): ?string
+    {
+        $audio = null === $mediaRef ? null : $this->gateways->for($msg->channel)->fetchMedia($mediaRef);
+        if (null === $audio) {
+            if (!$auto) {
+                $this->reply($msg, "Le message vocal est trop long ou n'a pas pu être téléchargé. Essayez un vocal de moins de 2 minutes, ou écrivez votre question.", $replyTo);
+            }
+
+            return null;
+        }
+        $ext = str_contains((string) $msg->mediaMime, 'mpeg') ? '.mp3' : (str_contains((string) $msg->mediaMime, 'mp4') ? '.m4a' : '.ogg');
+        $t = $this->ml->transcribe($audio, 'voice'.$ext);
+        $text = trim((string) ($t['text'] ?? ''));
+        if (isset($t['error']) || '' === $text) {
+            $this->logger->warning('[Messagerie] transcription impossible', ['error' => $t['error'] ?? 'vide']);
+            if (!$auto) {
+                $this->reply($msg, "Je n'ai pas compris le message vocal. Pouvez-vous l'écrire, ou parler plus près du téléphone ?", $replyTo);
+            }
+
+            return null;
+        }
+
+        return $text;
+    }
+
+    private function readImage(InboundMessage $msg, string $mediaRef): string
+    {
+        // Le message cité vient du même chat : même canal pour le télécharger.
+        $bytes = $this->gateways->for($msg->channel)->fetchMedia($mediaRef);
+        if (null === $bytes) {
+            return '';
+        }
+        $res = $this->ml->ocr($bytes);
+        if (isset($res['error'])) {
+            $this->logger->warning('[Messagerie] lecture d’image impossible', ['error' => $res['error']]);
+
+            return '';
+        }
+
+        return self::cleanOcr((string) ($res['text'] ?? ''));
+    }
+
+    private function answer(InboundMessage $msg, string $claim, string $prefix, ?string $replyTo, bool $auto): void
+    {
+        try {
+            $this->checks->save(CheckRequest::create(mb_substr($claim, 0, 2000), 'telegram' === $msg->channel ? Channel::Telegram : Channel::Whatsapp));
+        } catch (\Throwable) {
+        }
+        $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
+        if (isset($res['error'])) {
+            if (!$auto) {
+                $this->reply($msg, 'Le service de recherche est momentanément indisponible. Réessayez un peu plus tard.', $replyTo);
+            }
+
+            return;
+        }
+        // Spontanément, on ne répond que si des articles sont trouvés : pas de bruit dans le groupe.
+        if ($auto && [] === (is_array($res['sources'] ?? null) ? $res['sources'] : [])) {
+            return;
+        }
+        $this->reply($msg, $prefix.self::formatAnswer($res), $replyTo);
+    }
+
+    /** @return bool vrai si le texte était une commande traitée */
+    private function handleCommand(InboundMessage $msg, string $text): bool
+    {
+        $folded = RdcCatalog::fold($text);
+        $first = strtok($folded, '-') ?: '';
+        $rest = trim(mb_substr($text, mb_strlen(strtok($text, ' ') ?: '')));
+        $replyTo = $msg->isGroup ? $msg->messageId : null;
+
+        if (in_array($folded, ['aide', 'help', 'start', 'menu', 'msaada', 'lisalisi', 'salisa', '?', 'bonjour', 'jambo', 'mbote', 'moyo'], true)) {
+            $this->reply($msg, self::help(), $replyTo);
+
+            return true;
+        }
+        if (in_array($folded, ['stop', 'arret', 'arreter', 'acha', 'tika', 'desabonner'], true)) {
+            $this->unsubscribe($msg);
+
+            return true;
+        }
+        if (in_array($folded, ['mes-alertes', 'alertes', 'liste'], true)) {
+            $this->listRules($msg);
+
+            return true;
+        }
+        if (in_array($first, ['suivre', 'fuatilia', 'landa', 'abonner'], true) && '' !== $rest) {
+            $this->subscribe($msg, $rest);
+
+            return true;
+        }
+        if (in_array($first, ['resume', 'muhtasari', 'bokuse'], true)) {
+            $this->sendDigest($msg, $rest);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** « vrai ? », « c'est vrai ? », « ni kweli ? », « ezali solo ? », ou rien du tout. */
+    public static function isShortAsk(string $text): bool
+    {
+        $t = trim($text);
+
+        return '' === $t || (mb_strlen($t) <= 40 && (bool) preg_match('/\?|vrai|faux|v[ée]rif|kweli|solo|true|fake|confirm/iu', $t));
+    }
+
+    public static function cleanOcr(string $text): string
+    {
+        $lines = array_filter(array_map('trim', preg_split('/\R/u', $text) ?: []), static fn ($l) => self::letters($l) >= 2);
+
+        return mb_substr(trim(implode("\n", $lines)), 0, 1500);
+    }
+
+    public static function letters(string $s): int
+    {
+        return (int) preg_match_all('/\p{L}/u', $s);
+    }
+
+    private static function oneLine(string $s): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $s));
+    }
+
+    public static function photoWithoutText(): string
+    {
+        return "🖼️ Je ne lis pas de texte sur cette image. Je peux vérifier les captures d’écran, communiqués et articles, "
+            ."mais pas l’origine d’une photo seule (elle peut être ancienne ou venir d’ailleurs). "
+            ."Écrivez ce que la photo est censée montrer (lieu, date, événement) et je cherche ce qu’en disent les médias.";
+    }
+
+    /** @param array<string, mixed> $res */
+    public static function formatAnswer(array $res): string
+    {
+        $summary = trim((string) ($res['summary'] ?? ''));
+        if (mb_strlen($summary) > 1300) {
+            $summary = rtrim(mb_substr($summary, 0, 1300)).'…';
+        }
+        $lines = ['' !== $summary ? $summary : "Je n'ai trouvé aucun article des médias suivis sur ce sujet. Prudence : une information que personne ne rapporte mérite d'être recoupée avant d'être partagée."];
+        $sources = array_slice(is_array($res['sources'] ?? null) ? $res['sources'] : [], 0, 3);
+        if ([] !== $sources) {
+            $lines[] = '';
+            $lines[] = '📚 Sources :';
+            foreach ($sources as $i => $s) {
+                $date = isset($s['published_at']) && is_string($s['published_at']) ? ' ('.mb_substr($s['published_at'], 0, 10).')' : '';
+                $lines[] = sprintf('%d. %s%s %s', $i + 1, $s['title'] ?? 'Article', $date, $s['url'] ?? '');
+            }
+        }
+        $context = is_array($res['context'] ?? null) ? $res['context'] : [];
+        foreach (array_slice($context['notices'] ?? [], 0, 1) as $notice) {
+            $lines[] = '';
+            $lines[] = '⚠️ '.($notice['text'] ?? '');
+        }
+        $lines[] = '';
+        $lines[] = 'Synthèse de presse, pas un verdict. Écrivez AIDE pour les alertes.';
+
+        return implode("\n", $lines);
+    }
+
+    private function subscribe(InboundMessage $msg, string $spec): void
+    {
+        $existing = $this->rules->byTarget($msg->channel, $msg->chatId);
+        if (count($existing) >= self::MAX_RULES_PER_CHAT) {
+            $this->reply($msg, sprintf('Vous avez déjà %d alertes. Écrivez STOP pour tout arrêter, puis recommencez.', count($existing)));
+
+            return;
+        }
+        [$provinces, $themes, $keywords] = self::parseSpec($spec);
+        try {
+            $rule = WatchRule::create(mb_substr($spec, 0, 60), $provinces, $themes, $keywords, $msg->channel, $msg->chatId);
+        } catch (\InvalidArgumentException) {
+            $this->reply($msg, "Je n'ai pas compris. Exemple : SUIVRE Goma sécurité, ou SUIVRE Kinshasa élections.");
+
+            return;
+        }
+        $this->rules->save($rule);
+        $this->reply($msg, sprintf(
+            "✅ Alerte créée : %s.\nVous recevrez les nouveaux articles correspondants (6 au plus par heure). Écrivez STOP pour arrêter.",
+            $rule->describe(),
+        ));
+    }
+
+    /**
+     * « Goma sécurité ebola » → provinces [NK], thèmes [securite], mots-clés [ebola].
+     *
+     * @return array{0: list<string>, 1: list<string>, 2: list<string>}
+     */
+    public static function parseSpec(string $spec): array
+    {
+        $words = preg_split('/[\s,;]+/u', trim($spec)) ?: [];
+        $provinces = [];
+        $themes = [];
+        $keywords = [];
+        for ($i = 0, $n = count($words); $i < $n; ++$i) {
+            $w = $words[$i];
+            // Noms composés : « Nord Kivu », « Haut Katanga », « Mbuji Mayi ».
+            if ($i + 1 < $n && null !== ($p = RdcCatalog::findProvince($w.' '.$words[$i + 1]))) {
+                $provinces[] = $p;
+                ++$i;
+                continue;
+            }
+            if (null !== ($p = RdcCatalog::findProvince($w))) {
+                $provinces[] = $p;
+            } elseif (null !== ($t = RdcCatalog::findTheme($w))) {
+                $themes[] = $t;
+            } elseif (mb_strlen($w) >= 3 && !in_array(RdcCatalog::fold($w), ['les', 'des', 'sur', 'pour', 'dans', 'na', 'ya', 'kwa', 'the'], true)) {
+                $keywords[] = $w;
+            }
+        }
+
+        return [array_values(array_unique($provinces)), array_values(array_unique($themes)), array_slice($keywords, 0, 5)];
+    }
+
+    private function unsubscribe(InboundMessage $msg): void
+    {
+        $rules = $this->rules->byTarget($msg->channel, $msg->chatId);
+        foreach ($rules as $rule) {
+            $rule->deactivate();
+            $this->rules->save($rule);
+        }
+        $this->reply($msg, [] === $rules ? "Vous n'aviez aucune alerte active." : sprintf('🛑 %d alerte(s) arrêtée(s). Écrivez SUIVRE … pour en créer une nouvelle.', count($rules)));
+    }
+
+    private function listRules(InboundMessage $msg): void
+    {
+        $rules = $this->rules->byTarget($msg->channel, $msg->chatId);
+        if ([] === $rules) {
+            $this->reply($msg, 'Aucune alerte active. Exemple : SUIVRE Bukavu santé');
+
+            return;
+        }
+        $lines = ['🔔 Vos alertes :'];
+        foreach ($rules as $r) {
+            $lines[] = '• '.$r->describe();
+        }
+        $lines[] = 'STOP pour tout arrêter.';
+        $this->reply($msg, implode("\n", $lines));
+    }
+
+    private function sendDigest(InboundMessage $msg, string $spec): void
+    {
+        [$provinces, $themes] = self::parseSpec($spec);
+        $d = $this->digest->build(7, $provinces[0] ?? null, $themes[0] ?? null, false);
+        $this->reply($msg, $this->digest->toText($d));
+    }
+
+    private function reply(InboundMessage $msg, string $text, ?string $replyTo = null): void
+    {
+        $this->gateways->for($msg->channel)->sendText($msg->chatId, $text, $replyTo);
+    }
+
+    public static function help(): string
+    {
+        return implode("\n", [
+            '👋 RDC News Intelligence — veille et vérification de l’actualité.',
+            '',
+            '• Envoyez l’information à vérifier : texte, vocal ou capture d’écran.',
+            '• Dans un groupe : répondez au message suspect en me mentionnant (« @moi vrai ? ») ou avec /verifier.',
+            '• SUIVRE Goma sécurité → alertes sur une province, un thème ou un mot',
+            '• RÉSUMÉ Kinshasa → note des 7 derniers jours',
+            '• MES ALERTES · STOP',
+            '',
+            'Kiswahili : FUATILIA Bukavu afya · MUHTASARI Goma · ACHA',
+            'Lingala : LANDA Kinshasa maponami · TIKA',
+            '',
+            'Les réponses résument des articles datés et citent leurs sources ; elles ne remplacent pas les communiqués officiels.',
+        ]);
+    }
+}

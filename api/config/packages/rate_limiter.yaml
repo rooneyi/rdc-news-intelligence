@@ -9,6 +9,11 @@ framework:
             policy: sliding_window
             limit: 12
             interval: '10 minutes'
+        # Vérifications spontanées dans un groupe (messages transférés) : peu, pour ne pas envahir la discussion.
+        messaging_group_auto:
+            policy: sliding_window
+            limit: 3
+            interval: '1 hour'
         # Connexion : par compte (adresse e-mail + IP) et par IP, contre le devinage de mots de passe.
         login_account:
             policy: sliding_window

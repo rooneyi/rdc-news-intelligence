@@ -242,6 +242,31 @@ final class HttpMlClient implements MlClientInterface
         }
     }
 
+    public function ocr(string $image, string $filename = 'image.jpg'): array
+    {
+        $boundary = 'rdc'.bin2hex(random_bytes(8));
+        $body = "--$boundary\r\n"
+            .'Content-Disposition: form-data; name="file"; filename="'.addslashes($filename)."\"\r\n"
+            ."Content-Type: application/octet-stream\r\n\r\n"
+            .$image."\r\n--$boundary--\r\n";
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/ocr', [
+                'headers' => $this->headers() + ['Content-Type' => 'multipart/form-data; boundary='.$boundary],
+                'body' => $body,
+                'timeout' => 30,
+                'max_duration' => 120,
+            ]);
+            $data = $response->toArray(false);
+            if ($response->getStatusCode() >= 400) {
+                return ['error' => (string) ($data['detail'] ?? 'lecture d’image indisponible')];
+            }
+
+            return ['text' => (string) ($data['text'] ?? '')];
+        } catch (\Throwable) {
+            return ['error' => 'service_indisponible'];
+        }
+    }
+
     /** @return array<string, string> */
     private function headers(): array
     {

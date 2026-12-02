@@ -1,0 +1,265 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Messaging;
+
+use App\Application\Messaging\Gateways;
+use App\Application\Messaging\MessagingAssistant;
+use App\Application\Veille\DigestBuilder;
+use App\Domain\Article\Article;
+use App\Domain\Check\CheckRequest;
+use App\Domain\Check\CheckStore;
+use App\Domain\Port\MlClientInterface;
+use App\Domain\Veille\WatchRule;
+use App\Domain\Veille\WatchRuleRepository;
+use App\Infrastructure\Messaging\InboundMessage;
+use App\Infrastructure\Messaging\TelegramClient;
+use App\Infrastructure\Messaging\WhapiClient;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
+
+final class MessagingAssistantTest extends TestCase
+{
+    /** @var list<array{url: string, body: array<string, mixed>}> */
+    private array $sent = [];
+    private FakeMl $ml;
+
+    protected function setUp(): void
+    {
+        $this->sent = [];
+        $this->ml = new FakeMl();
+    }
+
+    private function assistant(bool $auto = true): MessagingAssistant
+    {
+        $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
+            if (str_contains($url, '/media/') || str_contains($url, '/file/bot')) {
+                return new MockResponse('IMAGEBYTES');
+            }
+            if (str_contains($url, '/getFile')) {
+                return new MockResponse(json_encode(['ok' => true, 'result' => ['file_path' => 'photos/p.jpg', 'file_size' => 10]]));
+            }
+            $this->sent[] = ['url' => $url, 'body' => json_decode((string) ($options['body'] ?? '{}'), true) ?: []];
+
+            return new MockResponse(json_encode(['ok' => true, 'sent' => true]));
+        });
+        $gateways = new Gateways(
+            new WhapiClient($http, new NullLogger(), 'tok', null, '243810000000'),
+            new TelegramClient($http, new NullLogger(), new ArrayAdapter(), 'tok', 'RdcNewsBot'),
+        );
+        $limit = static fn (string $id, int $n): RateLimiterFactory => new RateLimiterFactory(['id' => $id, 'policy' => 'sliding_window', 'limit' => $n, 'interval' => '10 minutes'], new InMemoryStorage());
+
+        return new MessagingAssistant(
+            $gateways,
+            $this->ml,
+            new FakeRules(),
+            (new \ReflectionClass(DigestBuilder::class))->newInstanceWithoutConstructor(),
+            new FakeChecks(),
+            new NullLogger(),
+            $limit('a', 50),
+            $limit('b', 3),
+            $auto,
+        );
+    }
+
+    public function testGroupChatterGetsNoReply(): void
+    {
+        $this->assistant()->handle(new InboundMessage('g@g.us', 'm1', 'text', 'On mange où ce soir ?', isGroup: true));
+
+        self::assertSame([], $this->sent);
+        self::assertSame([], $this->ml->queries);
+    }
+
+    public function testMentionOnAQuotedRumourChecksTheRumourAndRepliesToIt(): void
+    {
+        $this->assistant()->handle(new InboundMessage(
+            'g@g.us', 'm2', 'text', '@243810000000 vrai ?', isGroup: true, mentionsBot: true,
+            quotedId: 'm1', quotedKind: 'text', quotedText: 'Les écoles de Goma ferment demain sur ordre du gouverneur',
+        ));
+
+        self::assertSame(['Les écoles de Goma ferment demain sur ordre du gouverneur'], $this->ml->queries);
+        self::assertCount(1, $this->sent);
+        self::assertSame('m1', $this->sent[0]['body']['quoted'] ?? null, 'la réponse cite la rumeur');
+        self::assertStringContainsString('pas un verdict', $this->sent[0]['body']['body']);
+    }
+
+    public function testScreenshotIsReadThenChecked(): void
+    {
+        $this->ml->ocrText = "COMMUNIQUÉ OFFICIEL\nLe ministère annonce la fermeture des frontières avec l’Ouganda dès lundi";
+        $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', 'm3', 'image', null, 'https://gate.whapi.cloud/media/x'));
+
+        self::assertCount(1, $this->ml->queries);
+        self::assertStringContainsString('fermeture des frontières', $this->ml->queries[0]);
+        self::assertStringContainsString('Texte lu sur l’image', $this->sent[0]['body']['body']);
+    }
+
+    public function testPhotoWithoutTextGetsAnHonestAnswer(): void
+    {
+        $this->ml->ocrText = '|| ~ .';
+        $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', 'm4', 'image', null, 'https://gate.whapi.cloud/media/y'));
+
+        self::assertSame([], $this->ml->queries);
+        self::assertStringContainsString('pas l’origine d’une photo', $this->sent[0]['body']['body']);
+    }
+
+    public function testForwardedRumourInGroupCheckedSpontaneouslyOnlyWithSources(): void
+    {
+        $rumour = 'Transférez : épidémie de choléra à Kalemie, 200 morts cachés par les autorités';
+        $this->assistant()->handle(new InboundMessage('g@g.us', 'm5', 'text', $rumour, isGroup: true, forwarded: true));
+        self::assertCount(1, $this->sent);
+        self::assertStringContainsString('message transféré circule', $this->sent[0]['body']['body']);
+        self::assertSame('m5', $this->sent[0]['body']['quoted']);
+
+        $this->sent = [];
+        $this->ml->sources = [];
+        $this->assistant()->handle(new InboundMessage('g@g.us', 'm6', 'text', $rumour, isGroup: true, forwarded: true));
+        self::assertSame([], $this->sent, 'aucun article : silence dans le groupe');
+
+        $this->assistant(auto: false)->handle(new InboundMessage('g@g.us', 'm7', 'text', $rumour, isGroup: true, forwarded: true));
+        self::assertSame([], $this->sent, 'option désactivée');
+    }
+
+    public function testForwardedImageWithoutRdcTextStaysSilent(): void
+    {
+        $this->ml->ocrText = 'Bonne fête des mères à toutes les mamans du monde entier';
+        $this->assistant()->handle(new InboundMessage('g@g.us', 'm8', 'image', null, 'https://gate.whapi.cloud/media/z', isGroup: true, forwarded: true));
+
+        self::assertSame([], $this->sent);
+    }
+
+    public function testTelegramCommandInGroupAndAlertSubscription(): void
+    {
+        $a = $this->assistant();
+        $a->handle(new InboundMessage('-100', '10', 'text', '/verifier@RdcNewsBot Ebola est revenu à Beni ?', isGroup: true, channel: 'telegram'));
+        self::assertSame(['Ebola est revenu à Beni ?'], $this->ml->queries);
+        self::assertStringContainsString('/sendMessage', $this->sent[0]['url']);
+        self::assertSame(10, $this->sent[0]['body']['reply_parameters']['message_id'] ?? null);
+
+        $a->handle(new InboundMessage('42', '11', 'text', 'SUIVRE Goma sécurité', channel: 'telegram'));
+        self::assertStringContainsString('Alerte créée', $this->sent[1]['body']['text']);
+    }
+
+    public function testVoiceIsTranscribedThenChecked(): void
+    {
+        $this->assistant()->handle(new InboundMessage('42', '12', 'voice', null, 'file-voice', 'audio/ogg', channel: 'telegram'));
+
+        self::assertSame(['Est-ce que les cours reprennent lundi à Bunia ?'], $this->ml->queries);
+        self::assertStringContainsString('J’ai compris', $this->sent[0]['body']['text']);
+    }
+
+    public function testShortAsks(): void
+    {
+        self::assertTrue(MessagingAssistant::isShortAsk('c’est vrai ?'));
+        self::assertTrue(MessagingAssistant::isShortAsk('ni kweli'));
+        self::assertTrue(MessagingAssistant::isShortAsk(''));
+        self::assertFalse(MessagingAssistant::isShortAsk('Je voudrais savoir ce qui se passe réellement à Kisangani depuis hier'));
+    }
+}
+
+final class FakeMl implements MlClientInterface
+{
+    /** @var list<string> */
+    public array $queries = [];
+    public string $ocrText = '';
+    /** @var list<array<string, string>> */
+    public array $sources = [['title' => 'Radio Okapi : article', 'url' => 'https://www.radiookapi.net/x', 'published_at' => '2026-12-01']];
+
+    public function streamCheck(string $query, int $topK = 5, string $channel = 'web', array $provinces = [], array $themes = []): Response
+    {
+        return new Response();
+    }
+
+    public function indexArticle(Article $article): array
+    {
+        return [];
+    }
+
+    public function generate(string $query, int $topK = 3, string $channel = 'whatsapp', array $provinces = [], array $themes = []): array
+    {
+        $this->queries[] = $query;
+
+        return ['summary' => 'Deux médias en parlent.', 'sources' => $this->sources];
+    }
+
+    public function enrich(string $title, string $content = '', bool $isQuery = false): array
+    {
+        return [];
+    }
+
+    public function embed(string $text): array
+    {
+        return [];
+    }
+
+    public function transcribe(string $audio, string $filename = 'voice.ogg', ?string $languageHint = null): array
+    {
+        return ['text' => 'Est-ce que les cours reprennent lundi à Bunia ?', 'language' => 'fr', 'language_probability' => 0.9];
+    }
+
+    public function ocr(string $image, string $filename = 'image.jpg'): array
+    {
+        return ['text' => $this->ocrText];
+    }
+}
+
+final class FakeRules implements WatchRuleRepository
+{
+    /** @var list<WatchRule> */
+    private array $rules = [];
+
+    public function save(WatchRule $rule): WatchRule
+    {
+        $this->rules[] = $rule;
+
+        return $rule;
+    }
+
+    public function find(int $id): ?WatchRule
+    {
+        return null;
+    }
+
+    public function all(): array
+    {
+        return $this->rules;
+    }
+
+    public function active(): array
+    {
+        return $this->rules;
+    }
+
+    public function byTarget(string $channel, string $target): array
+    {
+        return [];
+    }
+
+    public function delete(int $id): void
+    {
+    }
+}
+
+final class FakeChecks implements CheckStore
+{
+    public function save(CheckRequest $check): CheckRequest
+    {
+        return $check;
+    }
+
+    public function countAll(): int
+    {
+        return 0;
+    }
+
+    public function latest(int $limit = 20): array
+    {
+        return [];
+    }
+}

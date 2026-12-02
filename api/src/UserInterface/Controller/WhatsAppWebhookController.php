@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserInterface\Controller;
 
-use App\Application\WhatsApp\WhatsAppInbox;
+use App\Application\Messaging\MessagingInbox;
 use App\Infrastructure\Messaging\WhapiClient;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -21,7 +21,7 @@ final class WhatsAppWebhookController
 {
     public function __construct(
         private readonly WhapiClient $whapi,
-        private readonly WhatsAppInbox $inbox,
+        private readonly MessagingInbox $inbox,
         private readonly CacheItemPoolInterface $cache,
         #[Autowire('%env(default::WHAPI_WEBHOOK_SECRET)%')]
         private readonly ?string $secret = null,

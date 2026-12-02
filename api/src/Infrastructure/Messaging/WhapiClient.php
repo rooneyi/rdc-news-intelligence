@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Messaging;
 
+use App\Application\Messaging\MessagingGateway;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Client Whapi.Cloud (passerelle WhatsApp) : lecture des webhooks, envoi de textes, téléchargement des vocaux.
+ * Client Whapi.Cloud (passerelle WhatsApp, groupes compris) : lecture des webhooks, envoi, médias.
  * Format : https://support.whapi.cloud/help-desk/receiving/webhooks/incoming-webhooks-format
  */
-final class WhapiClient
+final class WhapiClient implements MessagingGateway
 {
     public function __construct(
         private readonly HttpClientInterface $httpClient,
@@ -21,7 +22,15 @@ final class WhapiClient
         private readonly ?string $token = null,
         #[Autowire('%env(default::WHAPI_API_BASE)%')]
         private readonly ?string $apiBase = null,
+        /** Numéro WhatsApp du bot (chiffres seulement), pour reconnaître « @bot » et les réponses au bot dans les groupes. */
+        #[Autowire('%env(default::WHATSAPP_BOT_NUMBER)%')]
+        private readonly ?string $botNumber = null,
     ) {
+    }
+
+    public function channel(): string
+    {
+        return 'whatsapp';
     }
 
     public function isConfigured(): bool
@@ -34,6 +43,7 @@ final class WhapiClient
     {
         $root = isset($payload['messages']) ? $payload : ($payload['data'] ?? $payload);
         $raw = is_array($root['messages'] ?? null) ? $root['messages'] : [];
+        $bot = self::digits((string) $this->botNumber);
         $out = [];
         foreach ($raw as $m) {
             if (!is_array($m) || $this->truthy($m['from_me'] ?? false)) {
@@ -45,55 +55,100 @@ final class WhapiClient
                 continue;
             }
             $type = strtolower((string) ($m['type'] ?? ''));
-            $isGroup = str_ends_with($chatId, '@g.us');
-            $name = isset($m['from_name']) ? (string) $m['from_name'] : null;
+            $ctx = is_array($m['context'] ?? null) ? $m['context'] : [];
 
+            $kind = 'other';
+            $text = null;
+            $mediaRef = null;
+            $mime = null;
             if ('text' === $type) {
-                $body = trim((string) ($m['text']['body'] ?? ''));
-                if ('' !== $body) {
-                    $out[] = new InboundMessage($chatId, $id, 'text', $body, null, null, $isGroup, $name);
-                }
-                continue;
-            }
-            if ('link_preview' === $type) {
-                $body = trim((string) ($m['link_preview']['body'] ?? ''));
-                if ('' !== $body) {
-                    $out[] = new InboundMessage($chatId, $id, 'text', $body, null, null, $isGroup, $name);
-                }
-                continue;
-            }
-            if (in_array($type, ['voice', 'audio'], true)) {
+                $kind = 'text';
+                $text = trim((string) ($m['text']['body'] ?? ''));
+            } elseif ('link_preview' === $type) {
+                $kind = 'text';
+                $text = trim((string) ($m['link_preview']['body'] ?? ''));
+            } elseif (in_array($type, ['voice', 'audio'], true)) {
+                $kind = 'voice';
                 $blob = is_array($m[$type] ?? null) ? $m[$type] : [];
-                $url = $this->mediaLink($blob);
-                $mediaId = (string) ($blob['id'] ?? '');
-                if (null === $url && '' !== $mediaId) {
-                    $url = rtrim($this->base(), '/').'/media/'.rawurlencode($mediaId);
+                $mediaRef = $this->mediaRef($blob);
+                $mime = (string) ($blob['mime_type'] ?? 'audio/ogg');
+            } elseif ('image' === $type) {
+                $kind = 'image';
+                $blob = is_array($m['image'] ?? null) ? $m['image'] : [];
+                $text = trim((string) ($blob['caption'] ?? ''));
+                $mediaRef = $this->mediaRef($blob);
+                $mime = (string) ($blob['mime_type'] ?? 'image/jpeg');
+            }
+            if ('text' === $kind && '' === (string) $text) {
+                continue;
+            }
+
+            // Mentions : liste fournie par Whapi, ou « @243… » dans le texte.
+            $mentions = array_map(static fn ($x): string => self::digits((string) $x), is_array($ctx['mentions'] ?? null) ? $ctx['mentions'] : []);
+            $mentionsBot = '' !== $bot && (in_array($bot, $mentions, true) || str_contains((string) $text, '@'.$bot));
+
+            // Message cité (réponse à un autre message).
+            $quotedId = isset($ctx['quoted_id']) ? (string) $ctx['quoted_id'] : null;
+            $quoted = is_array($ctx['quoted_content'] ?? null) ? $ctx['quoted_content'] : [];
+            $quotedType = isset($ctx['quoted_type']) ? strtolower((string) $ctx['quoted_type']) : null;
+            $quotedText = null;
+            $quotedMedia = null;
+            if (null !== $quotedId) {
+                $quotedText = trim((string) ($quoted['body'] ?? $quoted['caption'] ?? $quoted['text']['body'] ?? $quoted['image']['caption'] ?? ''));
+                if ('image' === $quotedType) {
+                    $quotedMedia = $this->mediaRef(is_array($quoted['image'] ?? null) ? $quoted['image'] : $quoted);
                 }
-                $out[] = new InboundMessage($chatId, $id, 'voice', null, $url, (string) ($blob['mime_type'] ?? 'audio/ogg'), $isGroup, $name);
-                continue;
+                $quotedText = '' === $quotedText ? null : $quotedText;
             }
-            if ('image' === $type) {
-                $caption = trim((string) ($m['image']['caption'] ?? ''));
-                $out[] = new InboundMessage($chatId, $id, 'image', '' === $caption ? null : $caption, null, null, $isGroup, $name);
-                continue;
-            }
-            $out[] = new InboundMessage($chatId, $id, 'other', null, null, null, $isGroup, $name);
+            $repliesToBot = '' !== $bot && null !== $quotedId && self::digits((string) ($ctx['quoted_author'] ?? '')) === $bot;
+
+            $out[] = new InboundMessage(
+                chatId: $chatId,
+                messageId: $id,
+                kind: $kind,
+                text: '' === (string) $text ? null : $text,
+                mediaRef: $mediaRef,
+                mediaMime: $mime,
+                isGroup: str_ends_with($chatId, '@g.us'),
+                senderName: isset($m['from_name']) ? (string) $m['from_name'] : null,
+                channel: 'whatsapp',
+                mentionsBot: $mentionsBot,
+                repliesToBot: $repliesToBot,
+                forwarded: $this->truthy($ctx['forwarded'] ?? false),
+                forwardScore: (int) ($ctx['forwarding_score'] ?? 0),
+                quotedId: $quotedId,
+                quotedKind: $quotedType,
+                quotedText: $quotedText,
+                quotedMediaRef: $quotedMedia,
+            );
         }
 
         return $out;
     }
 
-    public function sendText(string $chatId, string $body): bool
+    /** Retire la mention du bot d'un texte (« @243… vrai ? » → « vrai ? »). */
+    public function stripMention(string $text): string
+    {
+        $bot = self::digits((string) $this->botNumber);
+
+        return '' === $bot ? $text : trim(str_replace('@'.$bot, '', $text));
+    }
+
+    public function sendText(string $chatId, string $body, ?string $replyToId = null): bool
     {
         if (!$this->isConfigured()) {
             $this->logger->error('[Whapi] WHAPI_TOKEN manquant, message non envoyé');
 
             return false;
         }
+        $json = ['to' => $chatId, 'body' => mb_substr($body, 0, 4000)];
+        if (null !== $replyToId && '' !== $replyToId) {
+            $json['quoted'] = $replyToId;
+        }
         try {
             $response = $this->httpClient->request('POST', rtrim($this->base(), '/').'/messages/text', [
                 'headers' => ['Authorization' => 'Bearer '.$this->token, 'Content-Type' => 'application/json'],
-                'json' => ['to' => $chatId, 'body' => mb_substr($body, 0, 4000)],
+                'json' => $json,
                 'timeout' => 30,
             ]);
             $ok = $response->getStatusCode() < 300;
@@ -109,12 +164,18 @@ final class WhapiClient
         }
     }
 
-    public function download(string $url, int $maxBytes = 8_000_000): ?string
+    public function fetchMedia(string $ref, int $maxBytes = 8_000_000): ?string
     {
+        if (!preg_match('#^https://#i', $ref)) {
+            return null;
+        }
+        // Le jeton ne part que vers la passerelle Whapi, jamais vers un hôte tiers.
+        $toGateway = parse_url($ref, PHP_URL_HOST) === parse_url($this->base(), PHP_URL_HOST);
         try {
-            $response = $this->httpClient->request('GET', $url, [
-                'headers' => $this->isConfigured() ? ['Authorization' => 'Bearer '.$this->token] : [],
+            $response = $this->httpClient->request('GET', $ref, [
+                'headers' => $toGateway && $this->isConfigured() ? ['Authorization' => 'Bearer '.$this->token] : [],
                 'timeout' => 60,
+                'max_redirects' => 3,
             ]);
             if ($response->getStatusCode() >= 400) {
                 return null;
@@ -135,20 +196,26 @@ final class WhapiClient
     }
 
     /** @param array<string, mixed> $blob */
-    private function mediaLink(array $blob): ?string
+    private function mediaRef(array $blob): ?string
     {
         foreach (['link', 'url', 'media_url', 'download_url'] as $k) {
             $v = $blob[$k] ?? null;
-            if (is_string($v) && preg_match('#^https?://#i', $v)) {
+            if (is_string($v) && preg_match('#^https://#i', $v)) {
                 return $v;
             }
         }
+        $mediaId = (string) ($blob['id'] ?? '');
 
-        return null;
+        return '' === $mediaId ? null : rtrim($this->base(), '/').'/media/'.rawurlencode($mediaId);
+    }
+
+    private static function digits(string $s): string
+    {
+        return preg_replace('/\D+/', '', explode('@', $s)[0]) ?? '';
     }
 
     private function truthy(mixed $v): bool
     {
-        return true === $v || (is_string($v) && in_array(strtolower($v), ['true', '1', 'yes'], true));
+        return true === $v || 1 === $v || (is_string($v) && in_array(strtolower($v), ['true', '1', 'yes'], true));
     }
 }
