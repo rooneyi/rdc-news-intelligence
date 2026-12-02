@@ -5,6 +5,8 @@ parameters:
     # Groupes : le bot n'y répond qu'aux mentions, réponses, commandes et messages transférés sur la RDC.
     whatsapp_allow_groups: true
     messaging_group_auto_check: true
+    # Résumé rédigé par le modèle de langage dans les réponses WhatsApp/Telegram (lent sans GPU).
+    messaging_llm_summary: false
     frontend_default_url: 'http://localhost:3000'
     # sync : la collecte s'exécute dans la requête (développement) ; worker : elle part dans la file (Docker).
     crawler_mode_default: 'sync'

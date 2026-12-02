@@ -43,6 +43,7 @@ final class MessagingAssistant
     public function __construct(
         private readonly Gateways $gateways,
         private readonly MlClientInterface $ml,
+        private readonly ClaimCoverage $coverage,
         private readonly WatchRuleRepository $rules,
         private readonly DigestBuilder $digest,
         private readonly CheckStore $checks,
@@ -53,6 +54,9 @@ final class MessagingAssistant
         private readonly RateLimiterFactory $autoLimiter,
         #[Autowire('%env(bool:default:messaging_group_auto_check:MESSAGING_GROUP_AUTO_CHECK)%')]
         private readonly bool $autoCheckForwarded = true,
+        /** Ajoute un résumé rédigé par le modèle de langage (lent sur un serveur sans GPU : plusieurs minutes). */
+        #[Autowire('%env(bool:default:messaging_llm_summary:MESSAGING_LLM_SUMMARY)%')]
+        private readonly bool $llmSummary = false,
     ) {
     }
 
@@ -199,19 +203,26 @@ final class MessagingAssistant
             $this->checks->save(CheckRequest::create(mb_substr($claim, 0, 2000), 'telegram' === $msg->channel ? Channel::Telegram : Channel::Whatsapp));
         } catch (\Throwable) {
         }
-        $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
-        if (isset($res['error'])) {
-            if (!$auto) {
-                $this->reply($msg, 'Le service de recherche est momentanément indisponible. Réessayez un peu plus tard.', $replyTo);
-            }
 
-            return;
+        if ($this->llmSummary) {
+            $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
+            $hasSources = [] !== (is_array($res['sources'] ?? null) ? $res['sources'] : []);
+            if (!isset($res['error']) && (!$auto || $hasSources)) {
+                $this->reply($msg, $prefix.self::formatAnswer($res), $replyTo);
+
+                return;
+            }
         }
+
+        $report = $this->coverage->forClaim($claim);
         // Spontanément, on ne répond que si des articles sont trouvés : pas de bruit dans le groupe.
-        if ($auto && [] === (is_array($res['sources'] ?? null) ? $res['sources'] : [])) {
+        if ($auto && [] === $report['matches']) {
             return;
         }
-        $this->reply($msg, $prefix.self::formatAnswer($res), $replyTo);
+        if (!$report['searched'] && $auto) {
+            return;
+        }
+        $this->reply($msg, $prefix.CoverageReport::format($report, $this->coverage->sourceNames()), $replyTo);
     }
 
     /** @return bool vrai si le texte était une commande traitée */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Messaging;
 
+use App\Application\Messaging\ClaimCoverage;
 use App\Application\Messaging\Gateways;
 use App\Application\Messaging\MessagingAssistant;
 use App\Application\Veille\DigestBuilder;
@@ -30,11 +31,13 @@ final class MessagingAssistantTest extends TestCase
     /** @var list<array{url: string, body: array<string, mixed>}> */
     private array $sent = [];
     private FakeMl $ml;
+    private FakeCoverage $coverage;
 
     protected function setUp(): void
     {
         $this->sent = [];
         $this->ml = new FakeMl();
+        $this->coverage = new FakeCoverage();
     }
 
     private function assistant(bool $auto = true): MessagingAssistant
@@ -59,6 +62,7 @@ final class MessagingAssistantTest extends TestCase
         return new MessagingAssistant(
             $gateways,
             $this->ml,
+            $this->coverage,
             new FakeRules(),
             (new \ReflectionClass(DigestBuilder::class))->newInstanceWithoutConstructor(),
             new FakeChecks(),
@@ -74,7 +78,7 @@ final class MessagingAssistantTest extends TestCase
         $this->assistant()->handle(new InboundMessage('g@g.us', 'm1', 'text', 'On mange où ce soir ?', isGroup: true));
 
         self::assertSame([], $this->sent);
-        self::assertSame([], $this->ml->queries);
+        self::assertSame([], $this->coverage->claims);
     }
 
     public function testMentionOnAQuotedRumourChecksTheRumourAndRepliesToIt(): void
@@ -84,10 +88,11 @@ final class MessagingAssistantTest extends TestCase
             quotedId: 'm1', quotedKind: 'text', quotedText: 'Les écoles de Goma ferment demain sur ordre du gouverneur',
         ));
 
-        self::assertSame(['Les écoles de Goma ferment demain sur ordre du gouverneur'], $this->ml->queries);
+        self::assertSame(['Les écoles de Goma ferment demain sur ordre du gouverneur'], $this->coverage->claims);
         self::assertCount(1, $this->sent);
         self::assertSame('m1', $this->sent[0]['body']['quoted'] ?? null, 'la réponse cite la rumeur');
         self::assertStringContainsString('pas un verdict', $this->sent[0]['body']['body']);
+        self::assertStringContainsString('Radio Okapi', $this->sent[0]['body']['body']);
     }
 
     public function testScreenshotIsReadThenChecked(): void
@@ -95,8 +100,8 @@ final class MessagingAssistantTest extends TestCase
         $this->ml->ocrText = "COMMUNIQUÉ OFFICIEL\nLe ministère annonce la fermeture des frontières avec l’Ouganda dès lundi";
         $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', 'm3', 'image', null, 'https://gate.whapi.cloud/media/x'));
 
-        self::assertCount(1, $this->ml->queries);
-        self::assertStringContainsString('fermeture des frontières', $this->ml->queries[0]);
+        self::assertCount(1, $this->coverage->claims);
+        self::assertStringContainsString('fermeture des frontières', $this->coverage->claims[0]);
         self::assertStringContainsString('Texte lu sur l’image', $this->sent[0]['body']['body']);
     }
 
@@ -105,7 +110,7 @@ final class MessagingAssistantTest extends TestCase
         $this->ml->ocrText = '|| ~ .';
         $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', 'm4', 'image', null, 'https://gate.whapi.cloud/media/y'));
 
-        self::assertSame([], $this->ml->queries);
+        self::assertSame([], $this->coverage->claims);
         self::assertStringContainsString('pas l’origine d’une photo', $this->sent[0]['body']['body']);
     }
 
@@ -118,7 +123,7 @@ final class MessagingAssistantTest extends TestCase
         self::assertSame('m5', $this->sent[0]['body']['quoted']);
 
         $this->sent = [];
-        $this->ml->sources = [];
+        $this->coverage->found = false;
         $this->assistant()->handle(new InboundMessage('g@g.us', 'm6', 'text', $rumour, isGroup: true, forwarded: true));
         self::assertSame([], $this->sent, 'aucun article : silence dans le groupe');
 
@@ -138,7 +143,7 @@ final class MessagingAssistantTest extends TestCase
     {
         $a = $this->assistant();
         $a->handle(new InboundMessage('-100', '10', 'text', '/verifier@RdcNewsBot Ebola est revenu à Beni ?', isGroup: true, channel: 'telegram'));
-        self::assertSame(['Ebola est revenu à Beni ?'], $this->ml->queries);
+        self::assertSame(['Ebola est revenu à Beni ?'], $this->coverage->claims);
         self::assertStringContainsString('/sendMessage', $this->sent[0]['url']);
         self::assertSame(10, $this->sent[0]['body']['reply_parameters']['message_id'] ?? null);
 
@@ -150,7 +155,7 @@ final class MessagingAssistantTest extends TestCase
     {
         $this->assistant()->handle(new InboundMessage('42', '12', 'voice', null, 'file-voice', 'audio/ogg', channel: 'telegram'));
 
-        self::assertSame(['Est-ce que les cours reprennent lundi à Bunia ?'], $this->ml->queries);
+        self::assertSame(['Est-ce que les cours reprennent lundi à Bunia ?'], $this->coverage->claims);
         self::assertStringContainsString('J’ai compris', $this->sent[0]['body']['text']);
     }
 
@@ -261,5 +266,39 @@ final class FakeChecks implements CheckStore
     public function latest(int $limit = 20): array
     {
         return [];
+    }
+}
+
+final class FakeCoverage implements ClaimCoverage
+{
+    /** @var list<string> */
+    public array $claims = [];
+    public bool $found = true;
+
+    public function forClaim(string $claim): array
+    {
+        $this->claims[] = $claim;
+        if (!$this->found) {
+            return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => 35];
+        }
+        $article = Article::create(
+            'Goma : les écoles restent ouvertes, précise le gouverneur',
+            str_repeat('Texte. ', 30),
+            'radiookapi',
+            'https://www.radiookapi.net/x',
+            publishedAt: (new \DateTimeImmutable('-2 days'))->format(DATE_ATOM),
+        );
+
+        return [
+            'matches' => [['article' => $article, 'similarity' => 0.71]],
+            'confidence' => ['label' => 'Recoupé', 'summary' => '2 médias distincts rapportent ce fait.', 'sources' => [['name' => 'Radio Okapi'], ['name' => 'Actualite.cd']]],
+            'searched' => true,
+            'sourcesTracked' => 35,
+        ];
+    }
+
+    public function sourceNames(): array
+    {
+        return ['radiookapi' => 'Radio Okapi'];
     }
 }
