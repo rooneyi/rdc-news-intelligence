@@ -115,9 +115,14 @@ final class CrawlRunner
      * Collecte historique : remonte les archives de chaque source (pages suivantes du flux,
      * puis plans du site) pour récupérer le plus d'articles possible, sans doublons.
      *
-     * @return array{saved: int, skipped: int, note?: string, bySource: list<array<string, mixed>>}
+     * $afterSource est appelé après chaque média avec les totaux courants ; s'il renvoie false,
+     * la collecte s'arrête proprement (« interrupted » => true) et pourra reprendre plus tard.
+     *
+     * @param (callable(int, int): bool)|null $afterSource
+     *
+     * @return array{saved: int, skipped: int, note?: string, interrupted?: bool, bySource: list<array<string, mixed>>}
      */
-    public function backfill(int $limit = 500, ?string $sourceId = null, int $pages = 15): array
+    public function backfill(int $limit = 500, ?string $sourceId = null, int $pages = 15, ?callable $afterSource = null): array
     {
         $sources = null === $sourceId
             ? $this->sources->allEnabled()
@@ -207,6 +212,9 @@ final class CrawlRunner
                 'rejected' => $rejectedAll,
                 'ms' => (int) ((microtime(true) - $started) * 1000),
             ];
+            if (null !== $afterSource && false === $afterSource($saved, $skipped)) {
+                return ['saved' => $saved, 'skipped' => $skipped, 'interrupted' => true, 'bySource' => $report];
+            }
         }
 
         return ['saved' => $saved, 'skipped' => $skipped, 'bySource' => $report];

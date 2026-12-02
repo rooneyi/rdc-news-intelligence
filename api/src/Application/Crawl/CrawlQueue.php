@@ -83,6 +83,51 @@ final class CrawlQueue
         );
     }
 
+    /**
+     * Au démarrage du worker (un seul worker) : toute collecte « running » a été interrompue.
+     * Une collecte historique est remise en file (elle reprend en sautant les articles déjà connus),
+     * les autres sont marquées en échec.
+     *
+     * @return array{requeued: int, failed: int}
+     */
+    public function recoverInterrupted(): array
+    {
+        $requeued = (int) $this->db->executeStatement(
+            "UPDATE crawl_jobs SET status = 'queued', note = 'Reprise après redémarrage du worker' WHERE status = 'running' AND trigger = 'historique'",
+        );
+        $failed = (int) $this->db->executeStatement(
+            "UPDATE crawl_jobs SET status = 'failed', ended_at = :now, note = 'Interrompue (worker arrêté)' WHERE status = 'running'",
+            ['now' => self::now()],
+        );
+
+        return ['requeued' => $requeued, 'failed' => $failed];
+    }
+
+    /** Remet une collecte en file (arrêt demandé en cours de route). */
+    public function requeue(int $id, int $saved, int $skipped): void
+    {
+        $this->db->executeStatement(
+            "UPDATE crawl_jobs SET status = 'queued', saved = :saved, skipped = :skipped, note = 'Reprise après redémarrage du worker' WHERE id = :id",
+            ['id' => $id, 'saved' => $saved, 'skipped' => $skipped],
+        );
+    }
+
+    /** Avancement d'une longue collecte, visible dans l'administration. */
+    public function progress(int $id, int $saved, int $skipped): void
+    {
+        $this->db->executeStatement('UPDATE crawl_jobs SET saved = :saved, skipped = :skipped WHERE id = :id', ['id' => $id, 'saved' => $saved, 'skipped' => $skipped]);
+    }
+
+    /** Collecte exécutée hors file (planifiée pendant une collecte historique), enregistrée comme terminée. */
+    public function record(string $trigger, int $limit, int $saved, int $skipped, ?string $note, \DateTimeImmutable $startedAt): void
+    {
+        $this->db->executeStatement(
+            "INSERT INTO crawl_jobs (status, limit_value, saved, skipped, started_at, ended_at, source_id, trigger, note)
+             VALUES ('completed', :limit, :saved, :skipped, :started, :now, NULL, :trigger, :note)",
+            ['limit' => $limit, 'saved' => $saved, 'skipped' => $skipped, 'started' => $startedAt->format('Y-m-d H:i:s'), 'now' => self::now(), 'trigger' => $trigger, 'note' => $note],
+        );
+    }
+
     /** Heure de l'application (comme Doctrine), et non celle du serveur PostgreSQL. */
     private static function now(): string
     {

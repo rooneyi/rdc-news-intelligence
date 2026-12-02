@@ -64,8 +64,12 @@ final class CrawlWorkerCommand extends Command
         }
 
         $output->writeln(sprintf('Worker démarré : collecte planifiée toutes les %s, %d articles max.', $interval > 0 ? $interval.' min' : '— (désactivée)', $limit));
-        if ($recovered = $this->queue->recoverStale()) {
-            $output->writeln(sprintf('%d collecte(s) interrompue(s) marquée(s) en échec.', $recovered));
+        $recovered = $this->queue->recoverInterrupted();
+        if ($recovered['requeued'] > 0) {
+            $output->writeln(sprintf('%d collecte(s) historique(s) interrompue(s) : reprise.', $recovered['requeued']));
+        }
+        if ($recovered['failed'] > 0) {
+            $output->writeln(sprintf('%d collecte(s) interrompue(s) marquée(s) en échec.', $recovered['failed']));
         }
 
         do {
@@ -97,8 +101,20 @@ final class CrawlWorkerCommand extends Command
             $output->writeln(sprintf('[%s] Collecte #%d (%s%s, %d max)…', date('H:i:s'), $job['id'], $job['trigger'], $job['sourceId'] ? ', '.$job['sourceId'] : '', $job['limit']));
             try {
                 $result = 'historique' === $job['trigger']
-                    ? $this->runner->backfill($job['limit'], $job['sourceId'])
+                    ? $this->runner->backfill($job['limit'], $job['sourceId'], 15, function (int $saved, int $skipped) use ($job, $interval, $limit, $output): bool {
+                        // Une collecte historique dure des heures : on garde l'actualité fraîche en parallèle.
+                        $this->queue->progress($job['id'], $saved, $skipped);
+                        $this->scheduledDuringBackfill($interval, $limit, $output);
+
+                        return !$this->stop;
+                    })
                     : $this->runner->run($job['limit'], $job['sourceId']);
+                if (true === ($result['interrupted'] ?? false)) {
+                    $this->queue->requeue($job['id'], (int) $result['saved'], (int) $result['skipped']);
+                    $output->writeln(sprintf('[%s] Collecte #%d mise en pause : %d nouveaux, reprise au prochain démarrage.', date('H:i:s'), $job['id'], $result['saved']));
+
+                    return true;
+                }
                 $this->queue->finish($job['id'], true, (int) $result['saved'], (int) $result['skipped'], $result['note'] ?? null);
                 $output->writeln(sprintf('[%s] Collecte #%d terminée : %d nouveaux, %d déjà connus.', date('H:i:s'), $job['id'], $result['saved'], $result['skipped']));
             } catch (\Throwable $e) {
@@ -120,5 +136,22 @@ final class CrawlWorkerCommand extends Command
         }
 
         return false;
+    }
+
+    /** Collecte planifiée exécutée entre deux médias d'une collecte historique, si elle est due. */
+    private function scheduledDuringBackfill(int $interval, int $limit, OutputInterface $output): void
+    {
+        $last = $this->queue->lastScheduledAt();
+        if ($interval <= 0 || (null !== $last && $last >= new \DateTimeImmutable("-$interval minutes"))) {
+            return;
+        }
+        $started = new \DateTimeImmutable();
+        try {
+            $r = $this->runner->run($limit);
+            $this->queue->record('planifie', $limit, (int) $r['saved'], (int) $r['skipped'], 'Pendant la collecte historique', $started);
+            $output->writeln(sprintf('[%s] Collecte planifiée (pendant l’historique) : %d nouveaux.', date('H:i:s'), $r['saved']));
+        } catch (\Throwable $e) {
+            $this->queue->record('planifie', $limit, 0, 0, mb_substr('Échec : '.$e->getMessage(), 0, 500), $started);
+        }
     }
 }

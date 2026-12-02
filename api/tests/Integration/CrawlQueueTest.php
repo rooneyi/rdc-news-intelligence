@@ -38,19 +38,43 @@ final class CrawlQueueTest extends DatabaseTestCase
         self::assertSame(0, $queue->pending());
     }
 
-    public function testWorkerSchedulesACrawlWhenDue(): void
+    public function testInterruptedJobsAreRecoveredWhenTheWorkerStarts(): void
+    {
+        $queue = self::getContainer()->get(CrawlQueue::class);
+        $manual = $queue->enqueue(10);
+        $queue->claim();
+        $history = $queue->enqueue(5000, null, 'historique');
+        $queue->claim();
+
+        self::assertSame(['requeued' => 1, 'failed' => 1], $queue->recoverInterrupted());
+        self::assertSame('failed', $this->db->fetchOne('SELECT status FROM crawl_jobs WHERE id = :id', ['id' => $manual['id']]));
+        self::assertSame('queued', $this->db->fetchOne('SELECT status FROM crawl_jobs WHERE id = :id', ['id' => $history['id']]), 'l’historique reprend');
+    }
+
+    public function testQueuedWorkRunsBeforeAScheduledCrawl(): void
     {
         $queue = self::getContainer()->get(CrawlQueue::class);
         self::assertNull($queue->lastScheduledAt());
-        // Une collecte déjà en cours : le worker programme, mais ne lance rien de plus.
-        $queue->enqueue(5);
-        $queue->claim();
+        // Demande en attente sur un média inconnu : traitée sans réseau, et pas de collecte planifiée en plus.
+        $job = $queue->enqueue(5, 'media_inexistant');
 
         $tester = new CommandTester((new Application(self::$kernel))->find('app:crawler:worker'));
         $tester->execute(['--once' => true, '--interval' => '30', '--enrich-batch' => '0']);
 
         self::assertStringContainsString('Worker démarré', $tester->getDisplay());
-        self::assertNull($queue->lastScheduledAt(), 'pas de collecte planifiée tant qu’une autre est en cours');
+        self::assertSame('completed', $this->db->fetchOne('SELECT status FROM crawl_jobs WHERE id = :id', ['id' => $job['id']]));
+        self::assertNull($queue->lastScheduledAt(), 'pas de collecte planifiée tant qu’une autre attend');
+    }
+
+    public function testProgressAndOutOfQueueRecord(): void
+    {
+        $queue = self::getContainer()->get(CrawlQueue::class);
+        $job = $queue->enqueue(5000, null, 'historique');
+        $queue->progress($job['id'], 120, 30);
+        self::assertSame(120, (int) $this->db->fetchOne('SELECT saved FROM crawl_jobs WHERE id = :id', ['id' => $job['id']]));
+
+        $queue->record('planifie', 50, 7, 3, 'Pendant la collecte historique', new \DateTimeImmutable('-1 minute'));
+        self::assertNotNull($queue->lastScheduledAt());
     }
 
     public function testStatusExposesQueueAndVectors(): void
