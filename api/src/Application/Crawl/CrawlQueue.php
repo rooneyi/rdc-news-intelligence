@@ -128,6 +128,21 @@ final class CrawlQueue
         );
     }
 
+    /**
+     * Dernière collecte terminée d'un type donné.
+     *
+     * @return array{saved: int, endedAt: \DateTimeImmutable}|null
+     */
+    public function lastFinished(string $trigger): ?array
+    {
+        $row = $this->db->fetchAssociative(
+            "SELECT saved, ended_at FROM crawl_jobs WHERE trigger = :t AND status IN ('completed', 'failed') AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1",
+            ['t' => $trigger],
+        );
+
+        return false === $row ? null : ['saved' => (int) $row['saved'], 'endedAt' => new \DateTimeImmutable((string) $row['ended_at'])];
+    }
+
     /** Heure de l'application (comme Doctrine), et non celle du serveur PostgreSQL. */
     private static function now(): string
     {

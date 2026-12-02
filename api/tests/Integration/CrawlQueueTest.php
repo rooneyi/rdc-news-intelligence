@@ -77,6 +77,22 @@ final class CrawlQueueTest extends DatabaseTestCase
         self::assertNotNull($queue->lastScheduledAt());
     }
 
+    public function testBackfillTargetDoesNotLoopOnEmptyHarvests(): void
+    {
+        $queue = self::getContainer()->get(CrawlQueue::class);
+        // Dernière collecte historique terminée à l'instant sans rien trouver : on attend.
+        $job = $queue->enqueue(3000, null, 'historique');
+        $queue->claim();
+        $queue->finish($job['id'], true, 0, 120, null);
+
+        $tester = new CommandTester((new Application(self::$kernel))->find('app:crawler:worker'));
+        $tester->execute(['--once' => true, '--interval' => '0', '--enrich-batch' => '0', '--backfill-target' => '50000']);
+
+        self::assertSame(0, $queue->pending());
+        self::assertStringNotContainsString('Objectif', $tester->getDisplay());
+        self::assertSame(0, $queue->lastFinished('historique')['saved']);
+    }
+
     public function testStatusExposesQueueAndVectors(): void
     {
         self::getContainer()->get(CrawlQueue::class)->enqueue(20);

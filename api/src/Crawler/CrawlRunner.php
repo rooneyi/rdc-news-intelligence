@@ -174,13 +174,19 @@ final class CrawlRunner
             if (null === $feedUrl && in_array($source->type(), ['auto', 'wordpress'], true)) {
                 $feedUrl = $this->discoveredFeed($source);
             }
-            if (null !== $feedUrl) {
+            // Curseur par média : une collecte historique reprend là où la précédente s'est arrêtée.
+            $cursorItem = $this->cache->getItem('backfill_cursor_'.md5($source->id()));
+            $cursor = $cursorItem->isHit() && is_array($cursorItem->get()) ? $cursorItem->get() : ['page' => 1, 'feedDone' => false, 'sitemapDoneUntil' => 0];
+            if (null !== $feedUrl && !$cursor['feedDone']) {
                 $previous = [];
-                for ($page = 1; $page <= $pages && $sourceSaved < $budget; ++$page) {
+                $last = $cursor['page'] + $pages - 1;
+                for ($page = $cursor['page']; $page <= $last && $sourceSaved < $budget; ++$page) {
+                    $cursor['page'] = $page;
                     $items = $this->feeds->read(1 === $page ? $feedUrl : ArchiveExplorer::pagedFeedUrl($feedUrl, $page), 100);
                     $links = array_column($items, 'link');
                     // Fin des archives, ou site qui ignore la pagination (même page renvoyée).
                     if ([] === $items || $links === $previous) {
+                        $cursor['feedDone'] = true;
                         break;
                     }
                     $previous = $links;
@@ -191,18 +197,22 @@ final class CrawlRunner
                     $add(array_slice($batch, 0, $budget - $sourceSaved));
                     // Page entière plus vieille que la limite : les suivantes le seront aussi.
                     if ([] === $batch && [] !== $fresh) {
+                        $cursor['feedDone'] = true;
                         break;
                     }
+                    $cursor['page'] = $page + 1;
                     $modes['flux'] = $page;
                     usleep(300_000);
                 }
             }
 
             // 2. Plans du site (sitemaps) : chaque lien inconnu est lu sur la page de l'article.
-            if ($sourceSaved < $budget) {
+            if ($sourceSaved < $budget && $cursor['sitemapDoneUntil'] < time()) {
                 $read = 0;
-                foreach ($this->archives->sitemapLinks($source->url(), 4 * $budget) as $link) {
-                    if ($sourceSaved >= $budget || $read >= 2 * $budget) {
+                $exhausted = true;
+                foreach ($this->sitemapLinks($source) as $link) {
+                    if ($sourceSaved >= $budget || $read >= 3 * $budget) {
+                        $exhausted = false;
                         break;
                     }
                     if (null !== ArticleQuality::reject('Titre provisoire suffisamment long', str_repeat('x', 100), $link)
@@ -224,6 +234,15 @@ final class CrawlRunner
                     usleep(200_000);
                 }
             }
+
+            if (isset($exhausted) && $exhausted) {
+                // Plan du site parcouru jusqu'au bout : on n'y revient que dans un jour.
+                $cursor['sitemapDoneUntil'] = time() + 86400;
+            }
+            unset($exhausted);
+            $cursorItem->set($cursor);
+            $cursorItem->expiresAfter(30 * 86400);
+            $this->cache->save($cursorItem);
 
             $report[] = [
                 'sourceId' => $source->id(),
@@ -325,6 +344,25 @@ final class CrawlRunner
         }
 
         return $articles;
+    }
+
+    /**
+     * Liens des plans du site, les plus récents d'abord, mis en cache 12 h (un gros site en liste des dizaines de milliers).
+     *
+     * @return list<string>
+     */
+    private function sitemapLinks(Source $source): array
+    {
+        $item = $this->cache->getItem('sitemap_links_'.md5($source->url()));
+        if ($item->isHit() && is_array($item->get())) {
+            return $item->get();
+        }
+        $links = $this->archives->sitemapLinks($source->url(), 30000, 40);
+        $item->set($links);
+        $item->expiresAfter(12 * 3600);
+        $this->cache->save($item);
+
+        return $links;
     }
 
     /** Découverte mise en cache 24 h pour ne pas re-sonder le site à chaque crawl. */

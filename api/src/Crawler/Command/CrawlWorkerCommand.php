@@ -7,6 +7,7 @@ namespace App\Crawler\Command;
 use App\Application\Crawl\CrawlQueue;
 use App\Application\Enrichment\ArticleEnricher;
 use App\Crawler\CrawlRunner;
+use App\Domain\Article\ArticleRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -26,11 +27,15 @@ final class CrawlWorkerCommand extends Command
 {
     private bool $stop = false;
 
+    private int $backfillTarget = 0;
+    private int $backfillBatch = 3000;
+
     public function __construct(
         private readonly CrawlQueue $queue,
         private readonly CrawlRunner $runner,
         private readonly ArticleEnricher $enricher,
         private readonly ManagerRegistry $doctrine,
+        private readonly ArticleRepository $articles,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct();
@@ -43,7 +48,9 @@ final class CrawlWorkerCommand extends Command
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Articles max par collecte planifiée', '50')
             ->addOption('enrich-batch', null, InputOption::VALUE_REQUIRED, 'Articles passés au ML entre deux tours (0 = jamais)', '25')
             ->addOption('sleep', null, InputOption::VALUE_REQUIRED, 'Secondes d’attente quand il n’y a rien à faire', '10')
-            ->addOption('once', null, InputOption::VALUE_NONE, 'Un seul tour (tests, cron)');
+            ->addOption('once', null, InputOption::VALUE_NONE, 'Un seul tour (tests, cron)')
+            ->addOption('backfill-target', null, InputOption::VALUE_REQUIRED, 'Enchaîner les collectes historiques tant que la base compte moins d’articles (0 = non)', '0')
+            ->addOption('backfill-batch', null, InputOption::VALUE_REQUIRED, 'Nouveaux articles visés par collecte historique automatique', '3000');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -53,6 +60,8 @@ final class CrawlWorkerCommand extends Command
         $batch = max(0, (int) $input->getOption('enrich-batch'));
         $sleep = max(1, (int) $input->getOption('sleep'));
         $once = (bool) $input->getOption('once');
+        $this->backfillTarget = max(0, (int) $input->getOption('backfill-target'));
+        $this->backfillBatch = max(100, (int) $input->getOption('backfill-batch'));
 
         if (function_exists('pcntl_signal')) {
             pcntl_async_signals(true);
@@ -96,6 +105,8 @@ final class CrawlWorkerCommand extends Command
             $this->queue->enqueue($limit, null, 'planifie');
         }
 
+        $this->continueBackfill($output);
+
         $job = $this->queue->claim();
         if (null !== $job) {
             $output->writeln(sprintf('[%s] Collecte #%d (%s%s, %d max)…', date('H:i:s'), $job['id'], $job['trigger'], $job['sourceId'] ? ', '.$job['sourceId'] : '', $job['limit']));
@@ -104,6 +115,8 @@ final class CrawlWorkerCommand extends Command
                     ? $this->runner->backfill($job['limit'], $job['sourceId'], 15, function (int $saved, int $skipped) use ($job, $interval, $limit, $output): bool {
                         // Une collecte historique dure des heures : on garde l'actualité fraîche en parallèle.
                         $this->queue->progress($job['id'], $saved, $skipped);
+                        // Longue collecte : on vide la mémoire de Doctrine entre deux médias.
+                        $this->doctrine->getManager()->clear();
                         $this->scheduledDuringBackfill($interval, $limit, $output);
 
                         return !$this->stop;
@@ -153,5 +166,26 @@ final class CrawlWorkerCommand extends Command
         } catch (\Throwable $e) {
             $this->queue->record('planifie', $limit, 0, 0, mb_substr('Échec : '.$e->getMessage(), 0, 500), $started);
         }
+    }
+
+    /**
+     * Objectif de volume (--backfill-target) : dès que la file est vide, une nouvelle collecte historique
+     * repart là où la précédente s'est arrêtée. Si la dernière n'a rien trouvé, on attend 3 h.
+     */
+    private function continueBackfill(OutputInterface $output): void
+    {
+        if ($this->backfillTarget <= 0 || $this->queue->pending() > 0) {
+            return;
+        }
+        $count = $this->articles->countAll();
+        if ($count >= $this->backfillTarget) {
+            return;
+        }
+        $last = $this->queue->lastFinished('historique');
+        if (null !== $last && 0 === $last['saved'] && $last['endedAt'] > new \DateTimeImmutable('-3 hours')) {
+            return;
+        }
+        $job = $this->queue->enqueue($this->backfillBatch, null, 'historique');
+        $output->writeln(sprintf('[%s] Objectif %d articles (%d en base) : collecte historique #%d lancée.', date('H:i:s'), $this->backfillTarget, $count, $job['id']));
     }
 }

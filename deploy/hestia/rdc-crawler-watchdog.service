@@ -1,0 +1,6 @@
+[Unit]
+Description=RDC News Intelligence - chien de garde du crawler
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rdc-crawler-watchdog

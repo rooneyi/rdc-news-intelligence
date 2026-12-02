@@ -32,7 +32,7 @@ final class ArchiveExplorer
      *
      * @return list<string>
      */
-    public function sitemapLinks(string $siteUrl, int $max = 500): array
+    public function sitemapLinks(string $siteUrl, int $max = 500, int $maxChildren = self::MAX_CHILD_SITEMAPS): array
     {
         $origin = self::origin($siteUrl);
         if (null === $origin) {
@@ -52,7 +52,7 @@ final class ArchiveExplorer
         $host = parse_url($origin, PHP_URL_HOST);
         $entries = [];
         foreach ($roots as $root) {
-            foreach ($this->expand($root, 0) as $url => $lastmod) {
+            foreach ($this->expand($root, 0, $maxChildren) as $url => $lastmod) {
                 if (parse_url($url, PHP_URL_HOST) === $host) {
                     $entries[$url] = max($entries[$url] ?? '', $lastmod);
                 }
@@ -74,21 +74,21 @@ final class ArchiveExplorer
     /**
      * @return array<string, string> url => lastmod (chaîne ISO, vide si inconnue)
      */
-    private function expand(string $sitemapUrl, int $depth): array
+    private function expand(string $sitemapUrl, int $depth, int $maxChildren = self::MAX_CHILD_SITEMAPS): array
     {
         $xml = $this->fetch($sitemapUrl, 'application/xml,text/xml');
         if (null === $xml || $depth > 2) {
             return [];
         }
 
-        return self::parseSitemap($xml, function (array $children) use ($depth): array {
+        return self::parseSitemap($xml, function (array $children) use ($depth, $maxChildren): array {
             $out = [];
             foreach ($children as $child) {
-                $out += $this->expand($child, $depth + 1);
+                $out += $this->expand($child, $depth + 1, $maxChildren);
             }
 
             return $out;
-        });
+        }, $maxChildren);
     }
 
     /**
@@ -99,7 +99,7 @@ final class ArchiveExplorer
      *
      * @return array<string, string>
      */
-    public static function parseSitemap(string $xml, callable $readChildren): array
+    public static function parseSitemap(string $xml, callable $readChildren, int $maxChildren = self::MAX_CHILD_SITEMAPS): array
     {
         if (!preg_match('/<(sitemapindex|urlset)\b/i', $xml, $kind)) {
             return [];
@@ -137,7 +137,7 @@ final class ArchiveExplorer
             return ((int) ($nb[1] ?? 0)) <=> ((int) ($na[1] ?? 0));
         });
 
-        return $readChildren(array_slice(array_keys($children), 0, self::MAX_CHILD_SITEMAPS));
+        return $readChildren(array_slice(array_keys($children), 0, $maxChildren));
     }
 
     private static function origin(string $url): ?string

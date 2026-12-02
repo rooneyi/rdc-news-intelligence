@@ -7,7 +7,7 @@ Wants=rdc-ml.service
 User=rooney
 Group=rooney
 WorkingDirectory=/home/rooney/web/rooney-rdc.rooneykalumba.tech/public_html/app/api
-ExecStart=/usr/bin/php8.4 bin/console app:crawler:worker --interval=30 --limit=50 --no-interaction
+ExecStart=/usr/bin/php8.4 bin/console app:crawler:worker --interval=30 --limit=50 --backfill-target=50000 --backfill-batch=3000 --no-interaction
 Restart=always
 RestartSec=15
 # Redémarrage préventif toutes les 12 h (mémoire PHP longue durée).
