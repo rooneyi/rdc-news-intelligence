@@ -24,6 +24,9 @@ final class ArticleQualityTest extends TestCase
         yield 'DW section page' => ['IDHAA YA KISWAHILI', self::TEXT, 'https://dw.com/sw/idhaa-ya-kiswahili/s-11588', 'titre_de_rubrique'];
         yield 'category listing' => ['Toute l’actualité sécuritaire du Nord-Kivu', self::TEXT, 'https://actualite.cd/categorie/securite', 'page_de_liste'];
         yield 'pagination' => ['Archives de la rédaction, page suivante', self::TEXT, 'https://7sur7.cd/page/3', 'page_de_liste'];
+        yield 'classified ad' => ['Petites annonces | mediacongo.net', self::TEXT, 'https://mediacongo.net/annonce-mediacongo-53310.html', 'page_de_liste'];
+        yield 'news listing page' => ['Actualités | mediacongo.net', self::TEXT, 'https://mediacongo.net/articles-actualite-1.html', 'page_de_liste'];
+        yield 'radio programme page' => ['Journal français midi', self::TEXT, 'https://radiookapi.net/emissions-2/journal-francais/2012/07/06/journal-francais-midi-2138', 'page_de_liste'];
         yield 'cloudflare bot trap' => ['Delving into the Intricacies of Meiosis: A Scientific Exploration', self::TEXT, 'https://acp.cd/cdn-cgi/content?id=abc', 'page_anti_robot'];
         yield 'home page' => ['Radio Okapi, la radio de la paix', self::TEXT, 'https://radiookapi.net/', 'page_d_accueil'];
         yield 'empty text' => ['Kinshasa : conseil des ministres', 'Lire la suite', 'https://a.cd/x', 'texte_trop_court'];

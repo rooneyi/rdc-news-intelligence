@@ -14,7 +14,7 @@ final class ArticleQuality
     public const MIN_CONTENT = 80;
 
     /** Segments d'URL typiques des pages de liste (rubriques, auteurs, tags, pagination). */
-    private const LISTING_PATH = '#/(category|categorie|categories|rubrique|rubriques|tag|tags|author|auteur|auteurs|page|section|sections|topics?|theme)(/|$)|/s-\d+/?$|/page/\d+/?$#i';
+    private const LISTING_PATH = '#/(category|categorie|categories|rubrique|rubriques|tag|tags|author|auteur|auteurs|page|section|sections|topics?|theme|emissions?(-\d+)?)(/|$)|/s-\d+/?$|/page/\d+/?$|/page\.php$|^/(annonces?|publireportages?)[-/]|^/articles(-[\w-]+)?\.html$#i';
 
     public static function reject(string $title, string $content, ?string $link): ?string
     {

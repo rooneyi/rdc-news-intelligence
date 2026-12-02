@@ -37,6 +37,8 @@ final class CanonicalUrl
         $path = $parts['path'] ?? '/';
         $path = preg_replace('#/{2,}#', '/', $path) ?? $path;
         $path = preg_replace('#/(amp|index\.(html?|php))/?$#i', '/', $path) ?? $path;
+        // « /index.php/2026/12/01/titre » et « /2026/12/01/titre » : même article (WordPress sans réécriture).
+        $path = preg_replace('#^/index\.php(?=/.)#i', '', $path) ?? $path;
         if ('/' !== $path) {
             $path = rtrim($path, '/');
         }

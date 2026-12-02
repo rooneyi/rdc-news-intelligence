@@ -19,6 +19,7 @@ final class CanonicalUrlTest extends TestCase
         yield 'fragment and trailing slash removed' => ['https://actualite.cd/article/#comments', 'https://actualite.cd/article'];
         yield 'host lower-cased, AMP suffix removed' => ['https://MediaCongo.net/article-123/amp/', 'https://mediacongo.net/article-123'];
         yield 'root keeps its slash' => ['https://radiookapi.net', 'https://radiookapi.net/'];
+        yield 'WordPress index.php path prefix removed' => ['https://7sur7.cd/index.php/2026/12/01/titre', 'https://7sur7.cd/2026/12/01/titre'];
     }
 
     #[DataProvider('variants')]

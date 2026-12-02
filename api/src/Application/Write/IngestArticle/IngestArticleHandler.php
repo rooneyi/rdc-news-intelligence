@@ -45,6 +45,11 @@ final class IngestArticleHandler
         if (null !== $this->articles->findByHash($article->hash())) {
             return ['status' => 'skipped', 'reason' => 'hash_exists'];
         }
+        // Même article sous une autre adresse (variante d'URL, doublon « -0 ») ou page générique
+        // répétée (« Petites annonces », « Journal de midi ») : un seul exemplaire par média.
+        if (null !== $article->sourceId() && $this->articles->sameTitleExists($article->sourceId(), $article->title())) {
+            return ['status' => 'skipped', 'reason' => 'same_title'];
+        }
 
         // Les vérifications ci-dessus donnent la raison ; l'insertion atomique garantit l'unicité
         // même quand deux collectes tournent en même temps.

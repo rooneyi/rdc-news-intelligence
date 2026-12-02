@@ -7,6 +7,7 @@ namespace App\Crawler;
 use App\Application\Write\IngestArticle\IngestArticleCommand;
 use App\Application\Write\IngestArticle\IngestArticleHandler;
 use App\Domain\Article\ArticleRepository;
+use App\Domain\Shared\CanonicalUrl;
 use App\Domain\Source\Source;
 use App\Domain\Source\SourceRepository;
 use Psr\Cache\CacheItemPoolInterface;
@@ -122,8 +123,20 @@ final class CrawlRunner
      *
      * @return array{saved: int, skipped: int, note?: string, interrupted?: bool, bySource: list<array<string, mixed>>}
      */
-    public function backfill(int $limit = 500, ?string $sourceId = null, int $pages = 15, ?callable $afterSource = null): array
+    public function backfill(int $limit = 500, ?string $sourceId = null, int $pages = 15, ?callable $afterSource = null, int $maxAgeDays = 365): array
     {
+        // Veille d'actualité : au-delà d'un an, les vieilles pages (archives d'émissions, 2012…) sont du bruit.
+        $oldest = (new \DateTimeImmutable())->modify('-'.max(1, $maxAgeDays).' days');
+        $recent = static function (?string $publishedAt) use ($oldest): bool {
+            if (null === $publishedAt) {
+                return false;
+            }
+            try {
+                return new \DateTimeImmutable($publishedAt) >= $oldest;
+            } catch (\Exception) {
+                return false;
+            }
+        };
         $sources = null === $sourceId
             ? $this->sources->allEnabled()
             : array_values(array_filter($this->sources->all(), static fn (Source $s): bool => $s->id() === $sourceId));
@@ -171,10 +184,15 @@ final class CrawlRunner
                         break;
                     }
                     $previous = $links;
-                    $fresh = array_values(array_filter($items, fn (array $i): bool => null === $this->articles->findByLink($i['link'])));
+                    $fresh = array_values(array_filter($items, fn (array $i): bool => null === $this->articles->findByLink(CanonicalUrl::normalize($i['link']))));
                     $sourceSkipped += count($items) - count($fresh);
                     $skipped += count($items) - count($fresh);
-                    $add(array_slice($this->fromFeedItems($fresh), 0, $budget - $sourceSaved));
+                    $batch = array_values(array_filter($this->fromFeedItems($fresh), static fn (array $a): bool => $recent($a['publishedAt'])));
+                    $add(array_slice($batch, 0, $budget - $sourceSaved));
+                    // Page entière plus vieille que la limite : les suivantes le seront aussi.
+                    if ([] === $batch && [] !== $fresh) {
+                        break;
+                    }
                     $modes['flux'] = $page;
                     usleep(300_000);
                 }
@@ -188,7 +206,7 @@ final class CrawlRunner
                         break;
                     }
                     if (null !== ArticleQuality::reject('Titre provisoire suffisamment long', str_repeat('x', 100), $link)
-                        || null !== $this->articles->findByLink($link)) {
+                        || null !== $this->articles->findByLink(CanonicalUrl::normalize($link))) {
                         continue;
                     }
                     ++$read;
@@ -197,6 +215,10 @@ final class CrawlRunner
                         continue;
                     }
                     $page['publishedAt'] = FeedReader::normalizeDate($page['publishedAt']);
+                    // Sans date fiable ou trop ancienne : pas un article d'actualité à garder.
+                    if (!$recent($page['publishedAt'])) {
+                        continue;
+                    }
                     $add([$page]);
                     $modes['sitemap'] = $read;
                     usleep(200_000);

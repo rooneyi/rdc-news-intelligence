@@ -121,6 +121,14 @@ final class DoctrineArticleRepository implements ArticleRepository
         return $entity ? $this->toDomain($entity) : null;
     }
 
+    public function sameTitleExists(string $sourceId, string $title): bool
+    {
+        return false !== $this->em->getConnection()->fetchOne(
+            'SELECT 1 FROM articles WHERE source_id = :s AND lower(btrim(title)) = lower(btrim(:t)) LIMIT 1',
+            ['s' => $sourceId, 't' => $title],
+        );
+    }
+
     public function countAll(): int
     {
         return (int) $this->em->createQueryBuilder()

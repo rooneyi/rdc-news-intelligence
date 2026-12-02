@@ -23,6 +23,9 @@ interface ArticleRepository
 
     public function findByLink(string $link): ?Article;
 
+    /** Un article de ce média porte déjà exactement ce titre (casse et espaces ignorés). */
+    public function sameTitleExists(string $sourceId, string $title): bool;
+
     public function countAll(): int;
 
     /** @return list<array{sourceId: string, count: int}> */
