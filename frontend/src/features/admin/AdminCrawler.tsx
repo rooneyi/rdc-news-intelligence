@@ -88,11 +88,12 @@ export function AdminCrawler() {
     return () => clearInterval(t)
   }, [active])
 
-  async function run(sourceId?: string) {
-    setBusy(sourceId ?? '__all__')
+  async function run(sourceId?: string, history = false) {
+    setBusy(history ? '__history__' : (sourceId ?? '__all__'))
     setError(null)
     try {
-      const res = await apiPostJson<RunResult>('/api/v1/admin/crawler/run', sourceId ? { limit: 20, sourceId } : { limit }, { admin: true })
+      const body = history ? { limit: 5000, mode: 'historique' } : sourceId ? { limit: 20, sourceId } : { limit }
+      const res = await apiPostJson<RunResult>('/api/v1/admin/crawler/run', body, { admin: true })
       setLastRun(res)
       await refresh()
     } catch (e) {
@@ -172,6 +173,15 @@ export function AdminCrawler() {
               className="h-10 rounded-md bg-[var(--brand)] px-4 text-sm font-medium text-[var(--on-brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50"
             >
               {busy === '__all__' ? 'Collecte en cours…' : 'Lancer une collecte'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void run(undefined, true)}
+              disabled={busy !== null || active || status?.mode !== 'worker'}
+              title="Remonte les archives de chaque source (pages suivantes des flux, plans du site) : jusqu’à 5 000 nouveaux articles, en arrière-plan."
+              className="h-10 rounded-md border border-[var(--line)] px-4 text-sm font-medium hover:bg-[var(--paper-deep)] disabled:opacity-50"
+            >
+              {busy === '__history__' ? 'Demande envoyée…' : 'Collecte historique'}
             </button>
           </div>
         </div>
