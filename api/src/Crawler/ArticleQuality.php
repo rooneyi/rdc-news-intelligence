@@ -31,6 +31,10 @@ final class ArticleQuality
             if ('' === trim($path, '/')) {
                 return 'page_d_accueil';
             }
+            // Pages générées par le pare-feu Cloudflare pour piéger les robots (texte hors sujet).
+            if (str_starts_with($path, '/cdn-cgi/')) {
+                return 'page_anti_robot';
+            }
             if (preg_match(self::LISTING_PATH, $path)) {
                 return 'page_de_liste';
             }
