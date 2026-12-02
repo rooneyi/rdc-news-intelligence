@@ -58,6 +58,11 @@ final class AdminController
 
         $limit = isset($payload['limit']) && is_numeric($payload['limit']) ? (int) $payload['limit'] : 50;
         $sourceId = isset($payload['sourceId']) && is_string($payload['sourceId']) ? $payload['sourceId'] : null;
+        // « historique » : remonte les archives des sources (flux paginés, sitemaps) au lieu des derniers articles.
+        $history = 'historique' === ($payload['mode'] ?? null);
+        if ($history && 'worker' !== $this->crawlerMode) {
+            return new JsonResponse(['error' => 'La collecte historique tourne dans le worker (CRAWLER_MODE=worker).'], Response::HTTP_CONFLICT);
+        }
 
         // Avec le worker (Docker), la collecte part en arrière-plan : réponse immédiate.
         if ('worker' === $this->crawlerMode) {
@@ -65,7 +70,7 @@ final class AdminController
                 return new JsonResponse(['status' => 'busy', 'error' => 'Une collecte est déjà en attente ou en cours.'], Response::HTTP_CONFLICT);
             }
 
-            return new JsonResponse(['status' => 'queued', 'job' => $this->queue->enqueue($limit, $sourceId)], Response::HTTP_ACCEPTED);
+            return new JsonResponse(['status' => 'queued', 'job' => $this->queue->enqueue($limit, $sourceId, $history ? 'historique' : 'manuel')], Response::HTTP_ACCEPTED);
         }
 
         $result = ($this->runCrawl)(new RunCrawlCommand($limit, $sourceId));

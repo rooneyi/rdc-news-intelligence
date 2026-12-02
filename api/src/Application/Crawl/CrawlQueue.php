@@ -27,13 +27,13 @@ final class CrawlQueue
         $id = (int) $this->db->fetchOne(
             "INSERT INTO crawl_jobs (status, limit_value, saved, skipped, started_at, source_id, trigger)
              VALUES ('queued', :limit, 0, 0, :now, :source, :trigger) RETURNING id",
-            ['limit' => max(1, min(2000, $limit)), 'now' => $now->format('Y-m-d H:i:s'), 'source' => $sourceId, 'trigger' => $trigger],
+            ['limit' => max(1, min(10000, $limit)), 'now' => $now->format('Y-m-d H:i:s'), 'source' => $sourceId, 'trigger' => $trigger],
         );
 
         return [
             'id' => $id,
             'status' => 'queued',
-            'limit' => max(1, min(2000, $limit)),
+            'limit' => max(1, min(10000, $limit)),
             'sourceId' => $sourceId,
             'trigger' => $trigger,
             'queuedAt' => $now->format(\DateTimeInterface::ATOM),

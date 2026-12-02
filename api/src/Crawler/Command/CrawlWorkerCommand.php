@@ -96,7 +96,9 @@ final class CrawlWorkerCommand extends Command
         if (null !== $job) {
             $output->writeln(sprintf('[%s] Collecte #%d (%s%s, %d max)…', date('H:i:s'), $job['id'], $job['trigger'], $job['sourceId'] ? ', '.$job['sourceId'] : '', $job['limit']));
             try {
-                $result = $this->runner->run($job['limit'], $job['sourceId']);
+                $result = 'historique' === $job['trigger']
+                    ? $this->runner->backfill($job['limit'], $job['sourceId'])
+                    : $this->runner->run($job['limit'], $job['sourceId']);
                 $this->queue->finish($job['id'], true, (int) $result['saved'], (int) $result['skipped'], $result['note'] ?? null);
                 $output->writeln(sprintf('[%s] Collecte #%d terminée : %d nouveaux, %d déjà connus.', date('H:i:s'), $job['id'], $result['saved'], $result['skipped']));
             } catch (\Throwable $e) {
