@@ -84,7 +84,9 @@ async def _check_ollama() -> dict:
     host = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        from app.core.ollama_auth import ollama_headers
+
+        async with httpx.AsyncClient(headers=ollama_headers(), timeout=5.0) as client:
             resp = await client.get(f"{host}/api/tags")
         return {"ok": resp.status_code == 200, "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
     except Exception as e:  # noqa: BLE001

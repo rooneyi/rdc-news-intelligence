@@ -427,7 +427,9 @@ class TopicGateService:
         )
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            from app.core.ollama_auth import ollama_headers
+
+            async with httpx.AsyncClient(headers=ollama_headers(), timeout=self.timeout) as client:
                 response = await client.post(
                     f"{self.host}/api/generate",
                     json={

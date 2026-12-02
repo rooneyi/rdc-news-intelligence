@@ -5,6 +5,7 @@ import json
 from typing import List, AsyncGenerator
 from app.schemas.article import ArticleOut
 from app.services.circuit_breaker import ollama_breaker, CircuitOpen
+from app.core.ollama_auth import ollama_headers
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,7 @@ Articles de référence :
         for idx, model_name in enumerate(attempts):
             try:
                 await ollama_breaker.check()
-                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, read=None)) as client:
+                async with httpx.AsyncClient(headers=ollama_headers(), timeout=httpx.Timeout(self.timeout, read=None)) as client:
                     async with client.stream(
                         "POST",
                         url,
@@ -271,7 +272,7 @@ Format : ÉLÉMENTS RAPPORTÉS, NUANCES, puis À RETENIR. Ne déclare jamais l�
         for idx, model_name in enumerate(attempts):
             try:
                 await ollama_breaker.check()
-                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, read=None)) as client:
+                async with httpx.AsyncClient(headers=ollama_headers(), timeout=httpx.Timeout(self.timeout, read=None)) as client:
                     async with client.stream(
                         "POST", url,
                         json=self._ollama_body(model_name, prompt, num_predict=max_tokens),
@@ -339,7 +340,7 @@ Format : ÉLÉMENTS RAPPORTÉS, NUANCES, puis À RETENIR. Ne déclare jamais l�
         for idx, model_name in enumerate(attempts):
             try:
                 await ollama_breaker.check()
-                async with httpx.AsyncClient(timeout=httpx.Timeout(self.timeout, read=None)) as client:
+                async with httpx.AsyncClient(headers=ollama_headers(), timeout=httpx.Timeout(self.timeout, read=None)) as client:
                     async with client.stream(
                         "POST",
                         url,
@@ -417,7 +418,7 @@ Format : ÉLÉMENTS RAPPORTÉS, NUANCES, puis À RETENIR. Ne déclare jamais l�
 
         url = f"{self.host}/api/generate"
         try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with httpx.AsyncClient(headers=ollama_headers(), timeout=self.timeout) as client:
                 response = await ollama_breaker.call(
                     client.post(
                         url,
