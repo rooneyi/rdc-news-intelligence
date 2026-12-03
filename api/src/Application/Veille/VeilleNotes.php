@@ -98,11 +98,11 @@ final class VeilleNotes
             if (false !== $last && null !== $last && new \DateTimeImmutable((string) $last) > new \DateTimeImmutable('-'.self::REFRESH_HOURS.' hours')) {
                 continue;
             }
-            $feed = $this->read->feed(self::NATIONAL === $scope ? [] : [$scope], [], null, null, $since, null, 12, 0, 'date');
+            $feed = $this->read->feed(self::NATIONAL === $scope ? [] : [$scope], [], null, null, $since, null, 60, 0, 'date');
             if ($feed['total'] < (self::NATIONAL === $scope ? 5 : self::MIN_ARTICLES)) {
                 continue;
             }
-            $result = $this->write($scope, $feed['items']);
+            $result = $this->write($scope, self::pick($feed['items']));
             if (!$result) {
                 $pause->set(1);
                 $pause->expiresAfter(900);
@@ -114,6 +114,56 @@ final class VeilleNotes
         }
 
         return ['written' => $written, 'sent' => $this->dispatch()];
+    }
+
+    /**
+     * Les articles qui comptent pour la population : thèmes sensibles d'abord (sécurité, santé, humanitaire),
+     * puis politique, économie, justice ; les articles sans thème (sport, people) seulement à défaut.
+     *
+     * @param list<Article> $articles
+     *
+     * @return list<Article>
+     */
+    public static function pick(array $articles, int $max = 8): array
+    {
+        $scored = [];
+        foreach ($articles as $i => $a) {
+            $score = ('high' === $a->sensitivity() ? 3 : 0) + ([] !== $a->themes() ? 2 : 0) + ([] !== $a->provinces() ? 1 : 0);
+            $scored[] = [$score, -$i, $a];
+        }
+        usort($scored, static fn (array $x, array $y): int => [$y[0], $y[1]] <=> [$x[0], $x[1]]);
+        $themed = array_values(array_filter($scored, static fn (array $x): bool => $x[0] >= 2));
+        $chosen = \count($themed) >= 3 ? $themed : $scored;
+
+        return array_map(static fn (array $x): Article => $x[2], \array_slice($chosen, 0, $max));
+    }
+
+    /** Garde la forme demandée : trois faits au plus, puis « À SURVEILLER ». */
+    public static function tidy(string $text): string
+    {
+        $out = [];
+        $facts = 0;
+        $watch = false;
+        foreach (preg_split('/\R/u', trim($text)) ?: [] as $line) {
+            $l = trim($line);
+            if ('' === $l) {
+                continue;
+            }
+            if (preg_match('/^(À|A) SURVEILLER/iu', $l)) {
+                $watch = true;
+                $out[] = '';
+                $out[] = 'À SURVEILLER';
+                continue;
+            }
+            if (!$watch && preg_match('/^\d+[.)]/u', $l)) {
+                if (++$facts > 3) {
+                    continue;
+                }
+            }
+            $out[] = $l;
+        }
+
+        return trim(implode("\n", $out));
     }
 
     /** @param list<Article> $articles */
@@ -130,7 +180,7 @@ final class VeilleNotes
             'text' => mb_substr($a->content(), 0, 1200),
         ], $articles);
         $res = $this->ml->summarize('digest', $items, 'fr', self::scopeName($scope), self::DAYS);
-        $text = trim((string) ($res['text'] ?? ''));
+        $text = self::tidy((string) ($res['text'] ?? ''));
         if (isset($res['error']) || '' === $text) {
             return false;
         }

@@ -33,7 +33,7 @@ final class Phrases
         'today' => ['fr' => 'aujourd’hui', 'en' => 'today', 'sw' => 'leo'],
         'yesterday' => ['fr' => 'hier', 'en' => 'yesterday', 'sw' => 'jana'],
         'days_ago' => ['fr' => 'il y a %d jours', 'en' => '%d days ago', 'sw' => 'siku %d zilizopita'],
-        'in_brief' => ['fr' => 'En bref (résumé IA des articles)', 'en' => 'In short (AI summary of the articles)', 'sw' => 'Kwa ufupi (muhtasari wa AI wa makala)'],
+        'in_brief' => ['fr' => 'En bref (résumé IA des articles)', 'en' => 'In short (AI summary of the articles)', 'sw' => 'Kwa ufupi (muhtasari wa AI wa makala, kwa Kifaransa)'],
         'read' => ['fr' => 'À lire', 'en' => 'Read', 'sw' => 'Soma'],
         'details' => ['fr' => 'Tous les médias et le fil :', 'en' => 'All media and the timeline:', 'sw' => 'Vyombo vyote na mfululizo:'],
         'footer' => ['fr' => 'Nous disons qui en parle, pas si c’est vrai.', 'en' => 'We say who reports it, not whether it is true.', 'sw' => 'Tunasema nani anaripoti, si kama ni kweli.'],

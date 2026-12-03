@@ -85,24 +85,25 @@ final class CoverageReport implements ClaimCoverage
             }
         }
 
-        // 2e étape : le modèle relit les candidats (même fait précis ?), comme un re-classement. Sans lui,
-        // la règle des mots communs tranche.
+        // 2e étape, optionnelle (CLAIM_MATCH_MODEL=1) : le modèle relit les candidats acceptés par les règles
+        // et peut en retirer (veto), jamais en ajouter.
         $verifiedBy = 'règles';
-        $same = [] === $candidates || !$this->modelCheck ? null : $this->ml->claimMatch($claim, array_map(static fn (array $m): array => [
+        $same = !$this->modelCheck || [] === array_filter($candidates, static fn (array $c): bool => null === $c['words']) ? null : $this->ml->claimMatch($claim, array_map(static fn (array $m): array => [
             'id' => (int) $m['article']->id(),
             'title' => mb_substr($m['article']->title(), 0, 300),
             'text' => mb_substr($m['article']->content(), 0, 400),
-        ], $candidates));
+        ], array_values(array_filter($candidates, static fn (array $c): bool => null === $c['words']))));
         if (null !== $same) {
             $verifiedBy = 'modèle';
         }
         $matches = [];
         foreach ($candidates as $c) {
-            $keep = null !== $same ? in_array((int) $c['article']->id(), $same, true) : null === $c['words'];
+            // Le modèle ne peut que retirer un article accepté par les règles, jamais en ajouter (veto).
+            $keep = null === $c['words'] && (null === $same || in_array((int) $c['article']->id(), $same, true));
             if ($keep && count($matches) < 6) {
                 $matches[] = ['article' => $c['article'], 'similarity' => $c['similarity']];
             } elseif (!$keep) {
-                $rejected[] = ['title' => $c['article']->title(), 'similarity' => $c['similarity'], 'reason' => null !== $same ? 'autre fait (modèle)' : (string) $c['words']];
+                $rejected[] = ['title' => $c['article']->title(), 'similarity' => $c['similarity'], 'reason' => null !== $c['words'] ? (string) $c['words'] : 'autre fait (modèle)'];
             }
         }
         usort($rejected, static fn (array $x, array $y): int => $y['similarity'] <=> $x['similarity']);
@@ -111,24 +112,23 @@ final class CoverageReport implements ClaimCoverage
         // les mots du message. Sinon « sujet proche ». Et faute de mieux, des articles qui partagent une partie
         // des mots sont montrés comme sujet proche, jamais comme confirmation.
         $weak = false;
-        if ('règles' === $verifiedBy) {
-            if ([] === $matches) {
-                foreach ($candidates as $c) {
-                    if ('trop peu de mots communs' === $c['words'] && $c['similarity'] >= 0.66 && count($matches) < 3) {
-                        $matches[] = ['article' => $c['article'], 'similarity' => $c['similarity']];
-                    }
+        if ([] === $matches) {
+            foreach ($candidates as $c) {
+                if ('trop peu de mots communs' === $c['words'] && $c['similarity'] >= 0.66 && count($matches) < 3) {
+                    $matches[] = ['article' => $c['article'], 'similarity' => $c['similarity']];
                 }
-                $weak = [] !== $matches;
-            } else {
-                $weak = $matches[0]['similarity'] < self::SAME_FACT;
-                foreach ($matches as $m) {
-                    if (ClaimMatcher::anchoredInTitle($claim, $places, $m['article'])) {
-                        $weak = false;
-                        break;
-                    }
+            }
+            $weak = [] !== $matches;
+        } else {
+            $weak = $matches[0]['similarity'] < self::SAME_FACT;
+            foreach ($matches as $m) {
+                if (ClaimMatcher::anchoredInTitle($claim, $places, $m['article'])) {
+                    $weak = false;
+                    break;
                 }
             }
         }
+
         if ([] === $matches) {
             return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => count($catalog), 'rejected' => $rejected, 'verifiedBy' => $verifiedBy];
         }
