@@ -145,8 +145,9 @@ def test_summarize_story_uses_only_given_articles(client, monkeypatch):
     ]
     r = c.post("/internal/v1/summarize", json={"mode": "story", "items": items, "lang": "sw"}, headers=H)
     assert r.status_code == 200
-    assert r.json()["lang"] == "sw" and "Radio Okapi" in r.json()["text"]
-    assert "kiswahili" in seen["prompt"] and "[2] Actualite.cd" in seen["prompt"]
+    # Kiswahili demandé : le petit modèle l'écrit mal, le résumé est rédigé en français.
+    assert r.json()["lang"] == "fr" and "Radio Okapi" in r.json()["text"]
+    assert "français" in seen["prompt"] and "[2] Actualite.cd" in seen["prompt"]
     assert "vraie ou fausse" in seen["prompt"] and seen["max"] == 260
 
 
@@ -189,7 +190,7 @@ def test_claim_match_parses_model_lines(client, monkeypatch):
 
     async def fake_complete(self, prompt, max_tokens=400, temperature=0.2):
         captured["prompt"] = prompt
-        return "12: OUI\n[15] NON\n99: OUI"
+        return "1: OUI\n[2] NON\n9: OUI"
 
     monkeypatch.setattr(llm_service.LLMService, "complete", fake_complete)
     r = c.post(
@@ -199,5 +200,5 @@ def test_claim_match_parses_model_lines(client, monkeypatch):
     )
     assert r.status_code == 200
     assert r.json()["same"] == [12] and r.json()["different"] == [15]
-    assert "MÊME fait précis" in captured["prompt"]
-    assert briefing.parse_match("1: yes 2 : non", [1, 2]) == {1: True, 2: False}
+    assert "MÊME fait" in captured["prompt"] and "[2] Choléra à Goma" in captured["prompt"]
+    assert briefing.parse_match("1: yes 2 : non", [40, 41]) == {40: True, 41: False}

@@ -362,6 +362,8 @@ async def summarize(payload: SummarizeRequest, x_internal_token: Optional[str] =
         text = await _brief_llm.complete(prompt, max_tokens=max_tokens)
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e)[:200]) from e
+    if payload.mode == "digest" and not text.lstrip().upper().startswith("L'ESSENTIEL"):
+        text = f"{briefing.DIGEST_PREFILL} {text.strip()}"
     return {
         "text": text,
         "lang": briefing.answer_language(payload.lang),
