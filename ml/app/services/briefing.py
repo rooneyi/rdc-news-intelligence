@@ -76,3 +76,46 @@ def build_prompt(mode: str, items: list[BriefItem], lang: str = "fr", scope: str
     if mode == "digest":
         return digest_prompt(items, scope or "RDC", days, lang), 320
     raise ValueError(f"mode inconnu : {mode}")
+
+
+# --- Vérification « même fait » (claim matching, 2e étape) -----------------------------------
+
+@dataclass
+class MatchCandidate:
+    id: int
+    title: str
+    text: str = ""
+
+
+def match_prompt(claim: str, items: list[MatchCandidate]) -> tuple[str, int]:
+    """Demande au modèle quels articles rapportent le même fait précis que le message.
+
+    Inspiré du claim matching (Kazemi et al., 2021) : deux textes « se répondent » seulement si une
+    même vérification peut les servir. Sortie courte et contrôlable : une ligne « id: OUI|NON » par article.
+    """
+    lines = [
+        "Tu aides à vérifier des messages qui circulent sur WhatsApp en RDC.",
+        "Pour chaque article, réponds OUI seulement s'il parle du MÊME fait précis que le message :",
+        "même événement, même lieu, même personne dans le même rôle, mêmes chiffres s'il y en a.",
+        "Un article sur un sujet voisin, un autre lieu, une autre personne ou un autre événement : NON.",
+        "Un article qui contredit le message mais parle du même fait : OUI.",
+        "",
+        f"MESSAGE : {claim.strip()[:600]}",
+        "",
+    ]
+    for it in items:
+        lines.append(f"[{it.id}] {it.title.strip()[:200]} — {it.text.strip()[:400]}")
+    lines += ["", "Réponds uniquement par une ligne par article, au format « id: OUI » ou « id: NON »."]
+    return "\n".join(lines), 12 * len(items) + 20
+
+
+def parse_match(text: str, ids: list[int]) -> dict[int, bool]:
+    """Lit « 12: OUI » / « [12] NON » ; un id absent de la réponse n'est pas tranché."""
+    import re
+
+    out: dict[int, bool] = {}
+    for m in re.finditer(r"\[?(\d+)\]?\s*[:\-–]?\s*(OUI|NON|YES|NO)\b", text, flags=re.IGNORECASE):
+        i = int(m.group(1))
+        if i in ids:
+            out[i] = m.group(2).upper() in ("OUI", "YES")
+    return out

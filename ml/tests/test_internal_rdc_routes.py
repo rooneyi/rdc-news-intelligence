@@ -178,3 +178,26 @@ def test_ollama_body_puts_length_limit_in_options():
 
     body = LLMService(model="m", host="http://x")._ollama_body("m", "p", stream=False, num_predict=42)
     assert body["options"]["num_predict"] == 42 and "num_predict" not in body
+
+
+
+def test_claim_match_parses_model_lines(client, monkeypatch):
+    c, _ = client
+    from app.services import briefing, llm_service
+
+    captured = {}
+
+    async def fake_complete(self, prompt, max_tokens=400, temperature=0.2):
+        captured["prompt"] = prompt
+        return "12: OUI\n[15] NON\n99: OUI"
+
+    monkeypatch.setattr(llm_service.LLMService, "complete", fake_complete)
+    r = c.post(
+        "/internal/v1/claim-match",
+        headers=H,
+        json={"claim": "Ebola est revenu à Bunia ?", "items": [{"id": 12, "title": "Ebola à Bunia"}, {"id": 15, "title": "Choléra à Goma"}]},
+    )
+    assert r.status_code == 200
+    assert r.json()["same"] == [12] and r.json()["different"] == [15]
+    assert "MÊME fait précis" in captured["prompt"]
+    assert briefing.parse_match("1: yes 2 : non", [1, 2]) == {1: True, 2: False}

@@ -314,6 +314,40 @@ class SummarizeRequest(BaseModel):
 _brief_llm: LLMService | None = None
 
 
+class MatchItem(BaseModel):
+    id: int
+    title: str = Field(..., max_length=500)
+    text: str = Field(default="", max_length=2000)
+
+
+class MatchRequest(BaseModel):
+    claim: str = Field(..., min_length=3, max_length=2000)
+    items: list[MatchItem] = Field(..., min_length=1, max_length=8)
+
+
+@router.post("/claim-match")
+async def claim_match(payload: MatchRequest, x_internal_token: Optional[str] = Header(default=None)) -> dict[str, Any]:
+    """Quels articles rapportent le même fait précis que le message (vérification par le modèle)."""
+    _assert_token(x_internal_token)
+    global _brief_llm
+    if _brief_llm is None:
+        _brief_llm = LLMService()
+    items = [briefing.MatchCandidate(**i.model_dump()) for i in payload.items]
+    prompt, max_tokens = briefing.match_prompt(payload.claim, items)
+    started = time.perf_counter()
+    try:
+        text = await _brief_llm.complete(prompt, max_tokens=max_tokens, temperature=0.0)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)[:200]) from e
+    verdicts = briefing.parse_match(text, [i.id for i in items])
+    return {
+        "same": [i for i, v in verdicts.items() if v],
+        "different": [i for i, v in verdicts.items() if not v],
+        "model": _brief_llm.model,
+        "ms": int((time.perf_counter() - started) * 1000),
+    }
+
+
 @router.post("/summarize")
 async def summarize(payload: SummarizeRequest, x_internal_token: Optional[str] = Header(default=None)) -> dict[str, Any]:
     """Synthèse neutre d'articles déjà choisis par l'API (même fait, ou note de veille)."""
