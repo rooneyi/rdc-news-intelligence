@@ -125,6 +125,8 @@ final class CrawlWorkerCommand extends Command
                         // Longue collecte : on vide la mémoire de Doctrine entre deux médias.
                         $this->doctrine->getManager()->clear();
                         $this->scheduledDuringBackfill($interval, $limit, $output);
+                        // Synthèses IA (au plus une note ou deux faits par média traité ; pause si le modèle est éteint).
+                        $this->writeSyntheses($output);
 
                         return !$this->stop;
                     })
