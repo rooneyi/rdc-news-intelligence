@@ -37,6 +37,7 @@ final class PublicArticlesController
         private readonly StoryMatcher $stories,
         private readonly SourceRatingRepository $ratings,
         private readonly ConfidenceIndex $confidence,
+        private readonly \App\Application\Trust\StorySummaries $summaries,
         private readonly MlClientInterface $ml,
         private readonly EmbeddingStore $embeddings,
     ) {
@@ -79,6 +80,11 @@ final class PublicArticlesController
             'story' => array_map(static fn ($s) => $s['article']->toArray(160) + ['score' => $s['score']], $around['story']),
             'related' => array_map(static fn ($a) => $a->toArray(220), $around['related']),
             'confidence' => $this->confidence->assess($around['sources'], $this->ratings->all(), $catalog),
+            // « Ce que disent les médias » : synthèse IA du fait, si plusieurs médias le rapportent.
+            'storySummary' => $this->summaries->lookup(array_values(array_filter(array_merge(
+                [$article->id()],
+                array_map(static fn ($st) => $st['article']->id(), $around['story']),
+            )))),
             'corroboration' => [
                 'sources' => array_map(static fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id], $around['sources']),
                 'count' => count($around['sources']),

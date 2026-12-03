@@ -62,4 +62,14 @@ interface MlClientInterface
      * @return array{text?: string, error?: string}
      */
     public function ocr(string $image, string $filename = 'image.jpg'): array;
+
+    /**
+     * Synthèse rédigée par le modèle de langage d'articles choisis par l'API.
+     * mode « story » : même fait rapporté par plusieurs médias ; « digest » : note de veille.
+     *
+     * @param list<array{title: string, source: string, date: string, text: string}> $items
+     *
+     * @return array{text?: string, lang?: string, model?: string, ms?: int, error?: string}
+     */
+    public function summarize(string $mode, array $items, string $lang = 'fr', string $scope = '', int $days = 7): array;
 }

@@ -6,6 +6,8 @@ namespace App\Crawler\Command;
 
 use App\Application\Crawl\CrawlQueue;
 use App\Application\Enrichment\ArticleEnricher;
+use App\Application\Trust\StorySummaries;
+use App\Application\Veille\VeilleNotes;
 use App\Crawler\CrawlRunner;
 use App\Domain\Article\ArticleRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -28,6 +30,7 @@ final class CrawlWorkerCommand extends Command
     private bool $stop = false;
 
     private int $backfillTarget = 0;
+    private bool $synthesesEnabled = true;
     private int $backfillBatch = 3000;
 
     public function __construct(
@@ -36,6 +39,8 @@ final class CrawlWorkerCommand extends Command
         private readonly ArticleEnricher $enricher,
         private readonly ManagerRegistry $doctrine,
         private readonly ArticleRepository $articles,
+        private readonly StorySummaries $summaries,
+        private readonly VeilleNotes $notes,
         private readonly LoggerInterface $logger,
     ) {
         parent::__construct();
@@ -50,6 +55,7 @@ final class CrawlWorkerCommand extends Command
             ->addOption('sleep', null, InputOption::VALUE_REQUIRED, 'Secondes d’attente quand il n’y a rien à faire', '10')
             ->addOption('once', null, InputOption::VALUE_NONE, 'Un seul tour (tests, cron)')
             ->addOption('backfill-target', null, InputOption::VALUE_REQUIRED, 'Enchaîner les collectes historiques tant que la base compte moins d’articles (0 = non)', '0')
+            ->addOption('no-syntheses', null, InputOption::VALUE_NONE, 'Ne pas rédiger de synthèses IA (faits recoupés, notes de veille)')
             ->addOption('backfill-batch', null, InputOption::VALUE_REQUIRED, 'Nouveaux articles visés par collecte historique automatique', '3000');
     }
 
@@ -61,6 +67,7 @@ final class CrawlWorkerCommand extends Command
         $sleep = max(1, (int) $input->getOption('sleep'));
         $once = (bool) $input->getOption('once');
         $this->backfillTarget = max(0, (int) $input->getOption('backfill-target'));
+        $this->synthesesEnabled = !$input->getOption('no-syntheses');
         $this->backfillBatch = max(100, (int) $input->getOption('backfill-batch'));
 
         if (function_exists('pcntl_signal')) {
@@ -146,6 +153,32 @@ final class CrawlWorkerCommand extends Command
 
                 return 0 === $r['failed'];
             }
+        }
+
+        return $this->writeSyntheses($output);
+    }
+
+    /** Synthèses IA (faits recoupés, notes de veille) quand il n'y a rien d'autre à faire. */
+    private function writeSyntheses(OutputInterface $output): bool
+    {
+        if (!$this->synthesesEnabled) {
+            return false;
+        }
+        try {
+            $n = $this->notes->refreshDue(1);
+            if ($n['written'] > 0 || $n['sent'] > 0) {
+                $output->writeln(sprintf('[%s] Notes de veille : %d rédigée(s), %d envoyée(s).', date('H:i:s'), $n['written'], $n['sent']));
+
+                return true;
+            }
+            $s = $this->summaries->refreshRecent(2);
+            if ($s['done'] > 0) {
+                $output->writeln(sprintf('[%s] Synthèses « ce que disent les médias » : %d rédigée(s).', date('H:i:s'), $s['done']));
+
+                return true;
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('[Worker] synthèses IA en échec', ['error' => $e->getMessage()]);
         }
 
         return false;

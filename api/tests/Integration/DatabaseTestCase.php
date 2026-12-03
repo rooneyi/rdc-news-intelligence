@@ -25,7 +25,7 @@ abstract class DatabaseTestCase extends KernelTestCase
     {
         self::bootKernel();
         $this->db = self::getContainer()->get(Connection::class);
-        $this->db->executeStatement('TRUNCATE articles, article_embeddings, source_ratings, check_requests, crawl_jobs, auth_sessions, users RESTART IDENTITY CASCADE');
+        $this->db->executeStatement('TRUNCATE articles, article_embeddings, source_ratings, check_requests, crawl_jobs, auth_sessions, users, story_summaries, veille_notes, note_subscriptions, published_rumours RESTART IDENTITY CASCADE');
     }
 
     /** @param array<string, mixed> $values */

@@ -242,6 +242,26 @@ final class HttpMlClient implements MlClientInterface
         }
     }
 
+    public function summarize(string $mode, array $items, string $lang = 'fr', string $scope = '', int $days = 7): array
+    {
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/summarize', [
+                'headers' => $this->headers(),
+                'json' => ['mode' => $mode, 'items' => array_slice($items, 0, 20), 'lang' => $lang, 'scope' => $scope, 'days' => $days],
+                'timeout' => 30,
+                'max_duration' => 180,
+            ]);
+            $data = $response->toArray(false);
+            if ($response->getStatusCode() >= 400) {
+                return ['error' => (string) ($data['detail'] ?? 'synthèse indisponible')];
+            }
+
+            return $data;
+        } catch (\Throwable) {
+            return ['error' => 'service_indisponible'];
+        }
+    }
+
     public function ocr(string $image, string $filename = 'image.jpg'): array
     {
         $boundary = 'rdc'.bin2hex(random_bytes(8));
