@@ -277,6 +277,8 @@ final class CrawlRunner
             if ($saved + $skipped >= $limit) {
                 break;
             }
+            $article['title'] = ArticleBody::cleanTitle($article['title'], (string) $article['link']);
+            $article['content'] = ArticleBody::cleanText($article['content']);
             if (null !== ($reason = ArticleQuality::reject($article['title'], $article['content'], $article['link']))) {
                 $rejected[$reason] = ($rejected[$reason] ?? 0) + 1;
                 ++$skipped;

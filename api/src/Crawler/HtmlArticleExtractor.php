@@ -68,13 +68,23 @@ final class HtmlArticleExtractor
         }
 
         $crawler = new Crawler($html, $url);
-        $title = $this->meta($crawler, 'og:title')
+        $rawTitle = $this->meta($crawler, 'og:title')
             ?? $this->firstText($crawler, 'h1')
             ?? $this->firstText($crawler, 'title');
+        $title = null === $rawTitle ? null : ArticleBody::cleanTitle($rawTitle, $url);
         $description = $this->meta($crawler, 'og:description') ?? $this->meta($crawler, 'description');
-        $body = $this->bodyText($crawler);
-        // Le corps de l'article prime sur la description Open Graph (souvent une seule phrase).
+        $description = null === $description ? null : (ArticleBody::cleanText($description) ?: null);
+        $body = ArticleBody::extract($html, (string) $title);
+        // Le corps de l'article prime sur la description Open Graph (souvent une seule phrase)…
         $content = (null !== $body && mb_strlen($body) > mb_strlen((string) $description) + 80) ? $body : ($description ?? $body);
+        // …sauf s'il ne parle visiblement pas du sujet du titre (encadré, liste d'autres articles).
+        if (null !== $body && $content === $body && null !== $description) {
+            $bodyFit = ArticleBody::titleOverlap((string) $title, mb_substr($body, 0, 3000));
+            $descFit = ArticleBody::titleOverlap((string) $title, $description);
+            if (null !== $bodyFit && null !== $descFit && $bodyFit < 0.2 && $descFit > $bodyFit) {
+                $content = $description;
+            }
+        }
         $image = $this->meta($crawler, 'og:image');
         $published = $this->meta($crawler, 'article:published_time')
             ?? $this->meta($crawler, 'datePublished')
@@ -114,34 +124,6 @@ final class HtmlArticleExtractor
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    /** Texte des paragraphes du corps (article > main > page), limité à 8 000 caractères. */
-    private function bodyText(Crawler $crawler): ?string
-    {
-        foreach (['article p', '.entry-content p', '.post-content p', '.field-name-body p', 'main p', 'p'] as $selector) {
-            try {
-                $nodes = $crawler->filter($selector);
-            } catch (\Throwable) {
-                continue;
-            }
-            if ($nodes->count() < 2) {
-                continue;
-            }
-            $parts = [];
-            foreach ($nodes as $node) {
-                $t = trim((string) preg_replace('/\s+/u', ' ', $node->textContent));
-                if (mb_strlen($t) >= 40) {
-                    $parts[] = $t;
-                }
-            }
-            $text = trim(implode("\n", $parts));
-            if (mb_strlen($text) >= 200) {
-                return mb_substr($text, 0, 8000);
-            }
-        }
-
-        return null;
     }
 
     private function attr(Crawler $crawler, string $selector, string $attribute): ?string
