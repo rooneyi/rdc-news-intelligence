@@ -262,6 +262,36 @@ final class HttpMlClient implements MlClientInterface
         }
     }
 
+    public function claimMatch(string $claim, array $items): ?array
+    {
+        // Modèle éteint : on ne le réinterroge pas avant deux minutes, la réponse reste rapide.
+        $down = $this->cache?->getItem('ml_claim_match_down');
+        if (null !== $down && $down->isHit()) {
+            return null;
+        }
+        try {
+            $response = $this->httpClient->request('POST', rtrim($this->mlBaseUrl, '/').'/internal/v1/claim-match', [
+                'headers' => $this->headers(),
+                'json' => ['claim' => mb_substr($claim, 0, 2000), 'items' => array_slice($items, 0, 8)],
+                'timeout' => 8,
+                'max_duration' => 12,
+            ]);
+            if ($response->getStatusCode() < 400) {
+                $data = $response->toArray(false);
+
+                return array_values(array_map('intval', (array) ($data['same'] ?? [])));
+            }
+        } catch (\Throwable) {
+        }
+        if (null !== $down) {
+            $down->set(true);
+            $down->expiresAfter(120);
+            $this->cache?->save($down);
+        }
+
+        return null;
+    }
+
     public function ocr(string $image, string $filename = 'image.jpg'): array
     {
         $boundary = 'rdc'.bin2hex(random_bytes(8));

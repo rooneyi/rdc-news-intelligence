@@ -63,6 +63,16 @@ final class CoverageReportTest extends TestCase
         self::assertStringContainsString('aujourd’hui', $text);
     }
 
+    public function testCloseTopicIsNotPresentedAsTheSameFact(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-02T10:00:00+00:00');
+        $text = CoverageReport::format(['matches' => [['article' => self::article('2026-12-01T08:00:00+00:00'), 'similarity' => 0.66]], 'confidence' => ['level' => 'recoupe', 'sources' => [['name' => 'A'], ['name' => 'B']]], 'searched' => true, 'sourcesTracked' => 35, 'weak' => true], [], $now);
+
+        self::assertStringStartsWith('🟠 Sujet proche, fait exact non confirmé', $text);
+        self::assertStringContainsString('aucun ne rapporte exactement ce message', $text);
+        self::assertStringNotContainsString('2 médias', $text);
+    }
+
     public function testServiceDown(): void
     {
         self::assertStringContainsString('indisponible', CoverageReport::format(['matches' => [], 'confidence' => null, 'searched' => false, 'sourcesTracked' => 35]));

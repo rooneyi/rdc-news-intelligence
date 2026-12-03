@@ -266,6 +266,11 @@ final class FakeMl implements MlClientInterface
         return ['text' => 'Synthèse '.$mode, 'lang' => $lang];
     }
 
+    public function claimMatch(string $claim, array $items): ?array
+    {
+        return null;
+    }
+
     public function embed(string $text): array
     {
         return [];

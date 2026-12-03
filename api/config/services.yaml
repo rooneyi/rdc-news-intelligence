@@ -7,6 +7,8 @@ parameters:
     messaging_group_auto_check: true
     # Résumé rédigé par le modèle de langage dans les réponses WhatsApp/Telegram (lent sans GPU).
     messaging_llm_summary: false
+    # Le modèle relit les articles retenus pour une rumeur (même fait précis ?) quand il est en ligne.
+    claim_match_model: true
     frontend_default_url: 'http://localhost:3000'
     # sync : la collecte s'exécute dans la requête (développement) ; worker : elle part dans la file (Docker).
     crawler_mode_default: 'sync'

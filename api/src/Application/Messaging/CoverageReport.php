@@ -23,7 +23,10 @@ use App\Domain\Source\SourceRepository;
 final class CoverageReport implements ClaimCoverage
 {
     /** Similarité minimale entre le message et un article pour dire qu'il en parle. */
-    public const MIN_SIMILARITY = 0.55;
+    public const MIN_SIMILARITY = ClaimMatcher::FLOOR;
+
+    /** Sans le modèle, en dessous de ce sens, on n'affirme pas qu'il s'agit du même fait. */
+    public const SAME_FACT = 0.75;
 
     /** Au-delà, l'article le plus proche est jugé ancien : la rumeur recycle peut-être une vieille information. */
     public const OLD_AFTER_DAYS = 30;
@@ -37,6 +40,8 @@ final class CoverageReport implements ClaimCoverage
         private readonly SourceRepository $sources,
         private readonly SourceRatingRepository $ratings,
         private readonly ?StorySummaries $summaries = null,
+        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%env(bool:default:claim_match_model:CLAIM_MATCH_MODEL)%')]
+        private readonly bool $modelCheck = true,
     ) {
     }
 
@@ -54,22 +59,85 @@ final class CoverageReport implements ClaimCoverage
             return ['matches' => [], 'confidence' => null, 'searched' => false, 'sourcesTracked' => count($catalog)];
         }
 
-        $matches = [];
-        foreach ($this->embeddings->nearest($vector, [], [], self::MIN_SIMILARITY, 6) as $id => $sim) {
+        // Lieux, provinces et langue du message : un article ne le sert que s'il parle du même fait.
+        $ctx = $this->ml->enrich($claim, '', true);
+        $places = array_values(array_map('strval', (array) ($ctx['places'] ?? [])));
+        $provinces = array_values(array_map('strval', (array) ($ctx['provinces'] ?? [])));
+        $lang = isset($ctx['lang']) && is_string($ctx['lang']) ? $ctx['lang'] : null;
+
+        // 1re étape (règles dures) : même lieu, mêmes chiffres, sens suffisant. Les mots communs sont notés à part.
+        $candidates = [];
+        $rejected = [];
+        foreach ($this->embeddings->nearest($vector, [], [], ClaimMatcher::FLOOR, 40) as $id => $sim) {
             $article = $this->articles->find((int) $id);
-            if (null !== $article) {
-                $matches[] = ['article' => $article, 'similarity' => $sim];
+            if (null === $article) {
+                continue;
+            }
+            $why = ClaimMatcher::reject($claim, $lang, $places, $provinces, $article, $sim, false);
+            if (null !== $why) {
+                $rejected[] = ['title' => $article->title(), 'similarity' => $sim, 'reason' => $why];
+                continue;
+            }
+            $wordsWhy = ClaimMatcher::reject($claim, $lang, $places, $provinces, $article, $sim, true);
+            $candidates[] = ['article' => $article, 'similarity' => $sim, 'words' => $wordsWhy];
+            if (count($candidates) >= 8) {
+                break;
+            }
+        }
+
+        // 2e étape : le modèle relit les candidats (même fait précis ?), comme un re-classement. Sans lui,
+        // la règle des mots communs tranche.
+        $verifiedBy = 'règles';
+        $same = [] === $candidates || !$this->modelCheck ? null : $this->ml->claimMatch($claim, array_map(static fn (array $m): array => [
+            'id' => (int) $m['article']->id(),
+            'title' => mb_substr($m['article']->title(), 0, 300),
+            'text' => mb_substr($m['article']->content(), 0, 400),
+        ], $candidates));
+        if (null !== $same) {
+            $verifiedBy = 'modèle';
+        }
+        $matches = [];
+        foreach ($candidates as $c) {
+            $keep = null !== $same ? in_array((int) $c['article']->id(), $same, true) : null === $c['words'];
+            if ($keep && count($matches) < 6) {
+                $matches[] = ['article' => $c['article'], 'similarity' => $c['similarity']];
+            } elseif (!$keep) {
+                $rejected[] = ['title' => $c['article']->title(), 'similarity' => $c['similarity'], 'reason' => null !== $same ? 'autre fait (modèle)' : (string) $c['words']];
+            }
+        }
+        usort($rejected, static fn (array $x, array $y): int => $y['similarity'] <=> $x['similarity']);
+
+        // Sans le modèle : « même fait » seulement si le sens est très proche, ou si le titre reprend le lieu et
+        // les mots du message. Sinon « sujet proche ». Et faute de mieux, des articles qui partagent une partie
+        // des mots sont montrés comme sujet proche, jamais comme confirmation.
+        $weak = false;
+        if ('règles' === $verifiedBy) {
+            if ([] === $matches) {
+                foreach ($candidates as $c) {
+                    if ('trop peu de mots communs' === $c['words'] && $c['similarity'] >= 0.66 && count($matches) < 3) {
+                        $matches[] = ['article' => $c['article'], 'similarity' => $c['similarity']];
+                    }
+                }
+                $weak = [] !== $matches;
+            } else {
+                $weak = $matches[0]['similarity'] < self::SAME_FACT;
+                foreach ($matches as $m) {
+                    if (ClaimMatcher::anchoredInTitle($claim, $places, $m['article'])) {
+                        $weak = false;
+                        break;
+                    }
+                }
             }
         }
         if ([] === $matches) {
-            return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => count($catalog)];
+            return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => count($catalog), 'rejected' => $rejected, 'verifiedBy' => $verifiedBy];
         }
 
         // Médias qui rapportent le même fait que l'article le plus proche, plus ceux des autres correspondances.
         $around = $this->stories->around($matches[0]['article']);
         $sourceIds = $around['sources'];
         foreach ($matches as $m) {
-            if (null !== $m['article']->sourceId() && $m['similarity'] >= self::MIN_SIMILARITY + 0.1) {
+            if (null !== $m['article']->sourceId()) {
                 $sourceIds[] = $m['article']->sourceId();
             }
         }
@@ -83,11 +151,12 @@ final class CoverageReport implements ClaimCoverage
         } catch (\Throwable) {
         }
 
-        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog), 'storySummary' => $story];
+        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog), 'storySummary' => $story, 'rejected' => $rejected, 'verifiedBy' => $verifiedBy,
+            'weak' => $weak];
     }
 
     /** Pastille de couleur par niveau : lisible d'un coup d'œil, avant tout texte. */
-    private const DOT = ['confirme' => '🟢', 'recoupe' => '🔵', 'source_unique' => '🟡', 'a_verifier' => '🟠'];
+    private const DOT = ['confirme' => '🟢', 'recoupe' => '🔵', 'source_unique' => '🟡', 'a_verifier' => '🟠', 'proche' => '🟠'];
 
     /**
      * Réponse courte et lisible sur un téléphone : le niveau d'abord, puis qui en parle, la date, deux liens.
@@ -115,10 +184,15 @@ final class CoverageReport implements ClaimCoverage
 
         $c = $report['confidence'] ?? [];
         $level = (string) ($c['level'] ?? 'source_unique');
+        if (true === ($report['weak'] ?? false)) {
+            $level = 'proche';
+        }
         $names = array_map(static fn (array $s): string => (string) $s['name'], is_array($c['sources'] ?? null) ? $c['sources'] : []);
         $title = isset(self::DOT[$level]) ? Phrases::t($lang, 'short_'.$level) : (string) ($c['label'] ?? Phrases::t($lang, 'short_source_unique'));
         $lines = [(self::DOT[$level] ?? '🟡').' '.$b($title)];
-        if (count($names) > 1) {
+        if ('proche' === $level) {
+            $lines[] = Phrases::t($lang, 'proche_hint');
+        } elseif (count($names) > 1) {
             $shown = array_slice($names, 0, 4);
             $lines[] = Phrases::t($lang, 'media_count', count($names)).' : '.implode(' · ', $shown).(count($names) > 4 ? ' +'.(count($names) - 4) : '');
         } elseif (1 === count($names)) {
@@ -142,7 +216,7 @@ final class CoverageReport implements ClaimCoverage
         }
 
         $lines[] = '';
-        $lines[] = '🔗 '.$b(Phrases::t($lang, 'read'));
+        $lines[] = '🔗 '.$b(Phrases::t($lang, 'proche' === $level ? 'read_close' : 'read'));
         foreach (array_slice($report['matches'], 0, 2) as $m) {
             $a = $m['article'];
             $lines[] = sprintf('• %s (%s) — %s', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId(), $a->publishedAtDate()->format('d/m'), mb_strimwidth($a->title(), 0, 80, '…'));

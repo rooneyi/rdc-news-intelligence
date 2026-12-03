@@ -72,4 +72,13 @@ interface MlClientInterface
      * @return array{text?: string, lang?: string, model?: string, ms?: int, error?: string}
      */
     public function summarize(string $mode, array $items, string $lang = 'fr', string $scope = '', int $days = 7): array;
+
+    /**
+     * Vérification par le modèle : quels articles rapportent le même fait précis que le message.
+     *
+     * @param list<array{id: int, title: string, text: string}> $items
+     *
+     * @return ?list<int> ids jugés « même fait », null si le modèle ne répond pas
+     */
+    public function claimMatch(string $claim, array $items): ?array;
 }
