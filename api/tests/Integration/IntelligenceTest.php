@@ -114,6 +114,25 @@ final class IntelligenceTest extends DatabaseTestCase
         self::assertSame(3, $rumours[0]['count']);
         self::assertSame('documente', $rumours[0]['corpus']['status']);
         self::assertStringNotContainsString('812', json_encode($rumours, JSON_UNESCAPED_UNICODE));
+        self::assertSame(3, $rumours[0]['people']);
+    }
+
+    public function testSamePersonCountsOnceAndPublishedRumourIsMasked(): void
+    {
+        foreach (['mpox Kamituga c’est vrai ?', 'mpox Kamituga vrai ?'] as $i => $q) {
+            $this->db->insert('check_requests', ['query' => $q, 'channel' => 'whatsapp', 'status' => 'answered', 'created_at' => $this->at("-$i hours"), 'chat_hash' => 'abc', 'coverage' => 'aucun_article']);
+        }
+        $r = $this->intel->rumours(7, 2);
+        self::assertSame(2, $r[0]['count']);
+        self::assertSame(1, $r[0]['people']);
+        self::assertSame('aucun_article', $r[0]['botCoverage']);
+
+        $id = $this->intel->publishRumour('La mpox à Kamituga ? Contact +243 812 345 678', 'Aucun média suivi ne le rapporte.', 'aucun_article', [], 3);
+        $pub = $this->intel->publishedRumours();
+        self::assertSame($id, $pub[0]['id']);
+        self::assertStringNotContainsString('812', $pub[0]['question']);
+        self::assertTrue($this->intel->unpublishRumour($id));
+        self::assertSame([], $this->intel->publishedRumours());
     }
 
     public function testDigestIncludesSignals(): void

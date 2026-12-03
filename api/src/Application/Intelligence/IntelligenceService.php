@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Application\Intelligence;
 
 use App\Application\Veille\StoryMatcher;
+use App\Domain\Port\MlClientInterface;
 use App\Domain\Rdc\ActorCatalog;
 use App\Domain\Rdc\RdcCatalog;
 use App\Domain\Veille\VeilleReadModel;
 use Doctrine\DBAL\Connection;
+use Psr\Cache\CacheItemPoolInterface;
 
 /**
  * Analyses qui vont au-delà de la recherche documentaire :
@@ -27,10 +29,49 @@ final class IntelligenceService
     public const WINDOW = 7;
     public const BASELINE_WINDOWS = 4;
 
+    /** Similarité de sens au-delà de laquelle deux messages reçus portent sur la même rumeur. */
+    public const RUMOUR_SIMILARITY = 0.78;
+
     public function __construct(
         private readonly Connection $db,
         private readonly VeilleReadModel $read,
+        private readonly ?MlClientInterface $ml = null,
+        private readonly ?CacheItemPoolInterface $cache = null,
     ) {
+    }
+
+    /** @return list<float> vecteur du message (mis en cache), vide si le service ML ne répond pas */
+    private function vectorOf(string $text): array
+    {
+        if (null === $this->ml) {
+            return [];
+        }
+        $item = $this->cache?->getItem('claim_vec_'.hash('sha256', $text));
+        if (null !== $item && $item->isHit()) {
+            return (array) $item->get();
+        }
+        $v = $this->ml->embed(mb_substr($text, 0, 1000));
+        if ([] !== $v && null !== $item) {
+            $item->set($v);
+            $item->expiresAfter(30 * 86400);
+            $this->cache?->save($item);
+        }
+
+        return $v;
+    }
+
+    /** @param list<float> $a @param list<float> $b */
+    private static function cosine(array $a, array $b): float
+    {
+        $dot = $na = $nb = 0.0;
+        foreach ($a as $i => $x) {
+            $y = $b[$i] ?? 0.0;
+            $dot += $x * $y;
+            $na += $x * $x;
+            $nb += $y * $y;
+        }
+
+        return $na > 0 && $nb > 0 ? $dot / sqrt($na * $nb) : 0.0;
     }
 
     /**
@@ -231,33 +272,41 @@ final class IntelligenceService
     public function rumours(int $days = 7, int $minCount = 2, int $limit = 30): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT query, channel, created_at FROM check_requests WHERE created_at >= :since ORDER BY created_at DESC LIMIT 3000',
+            'SELECT query, channel, created_at, chat_hash, coverage FROM check_requests WHERE created_at >= :since ORDER BY created_at DESC LIMIT 3000',
             ['since' => (new \DateTimeImmutable("-$days days"))->format('Y-m-d H:i:s')],
         );
 
-        /** @var list<array{tokens: list<string>, items: list<array<string, mixed>>}> $clusters */
+        /** @var list<array{tokens: list<string>, vector: list<float>, items: list<array<string, mixed>>}> $clusters */
         $clusters = [];
         foreach ($rows as $r) {
             $tokens = StoryMatcher::tokens((string) $r['query']);
             if ([] === $tokens) {
                 continue;
             }
+            // Par le sens quand le service ML répond (« Ebola est revenu à Beni ? » ≈ « Ebola iko Beni tena ? »),
+            // sinon par les mots communs.
+            $vector = $this->vectorOf((string) $r['query']);
             $best = null;
             $bestScore = 0.0;
             foreach ($clusters as $i => $c) {
-                $score = StoryMatcher::jaccard($tokens, $c['tokens']);
+                $score = [] !== $vector && [] !== $c['vector']
+                    ? (self::cosine($vector, $c['vector']) >= self::RUMOUR_SIMILARITY ? 1.0 : StoryMatcher::jaccard($tokens, $c['tokens']))
+                    : StoryMatcher::jaccard($tokens, $c['tokens']);
                 if ($score > $bestScore) {
                     [$best, $bestScore] = [$i, $score];
                 }
             }
             if (null !== $best && $bestScore >= 0.34) {
                 $clusters[$best]['items'][] = $r;
+                if ([] === $clusters[$best]['vector']) {
+                    $clusters[$best]['vector'] = $vector;
+                }
                 // Le noyau du groupe = les mots partagés, pour éviter que le groupe dérive.
                 $clusters[$best]['tokens'] = array_values(array_unique(array_merge(
                     array_intersect($clusters[$best]['tokens'], $tokens) ?: $clusters[$best]['tokens'],
                 )));
             } else {
-                $clusters[] = ['tokens' => $tokens, 'items' => [$r]];
+                $clusters[] = ['tokens' => $tokens, 'vector' => $vector, 'items' => [$r]];
             }
         }
 
@@ -279,9 +328,24 @@ final class IntelligenceService
                 }
             }
             $channels = array_count_values(array_map(static fn ($i) => (string) $i['channel'], $c['items']));
+            // Personnes distinctes (empreinte de conversation ; les anciens messages sans empreinte comptent un par un).
+            $who = [];
+            foreach ($c['items'] as $k => $i) {
+                $who[] = $i['chat_hash'] ?? 'ancien-'.$k;
+            }
+            $people = count(array_unique($who));
+            $botCoverage = null;
+            foreach ($c['items'] as $i) {
+                if (null !== ($i['coverage'] ?? null)) {
+                    $botCoverage = (string) $i['coverage'];
+                    break;
+                }
+            }
             $out[] = [
                 'question' => mb_substr($sample, 0, 280),
                 'count' => $n,
+                'people' => $people,
+                'botCoverage' => $botCoverage,
                 'firstSeen' => (string) end($c['items'])['created_at'],
                 'lastSeen' => (string) $c['items'][0]['created_at'],
                 'channels' => $channels,
@@ -293,9 +357,53 @@ final class IntelligenceService
                 ],
             ];
         }
-        usort($out, static fn ($a, $b) => $b['count'] <=> $a['count']);
+        usort($out, static fn ($a, $b) => [$b['people'], $b['count']] <=> [$a['people'], $a['count']]);
 
         return array_slice($out, 0, $limit);
+    }
+
+    /**
+     * Publie une rumeur vérifiée sur la page publique, avec une formulation relue par l'admin.
+     *
+     * @param list<int> $articleIds
+     */
+    public function publishRumour(string $question, ?string $note, string $coverage, array $articleIds, int $askedBy): int
+    {
+        return (int) $this->db->fetchOne(
+            'INSERT INTO published_rumours (question, note, coverage, article_ids, asked_by, published_at) VALUES (:q, :n, :c, :ids, :a, :now) RETURNING id',
+            ['q' => self::mask(mb_substr(trim($question), 0, 280)), 'n' => null === $note || '' === trim($note) ? null : self::mask(mb_substr(trim($note), 0, 1000)), 'c' => $coverage, 'ids' => json_encode(array_values(array_map('intval', $articleIds))), 'a' => max(1, $askedBy), 'now' => (new \DateTimeImmutable())->format('Y-m-d H:i:s')],
+        );
+    }
+
+    public function unpublishRumour(int $id): bool
+    {
+        return (int) $this->db->executeStatement('DELETE FROM published_rumours WHERE id = :id', ['id' => $id]) > 0;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function publishedRumours(int $limit = 50): array
+    {
+        $rows = $this->db->fetchAllAssociative('SELECT id, question, note, coverage, article_ids, asked_by, published_at FROM published_rumours ORDER BY published_at DESC LIMIT '.max(1, min(200, $limit)));
+        $out = [];
+        foreach ($rows as $r) {
+            $ids = json_decode((string) $r['article_ids'], true) ?: [];
+            $articles = [] === $ids ? [] : $this->db->fetchAllAssociative(
+                'SELECT id, title, source_id, link, published_at FROM articles WHERE id IN (?) ORDER BY published_at DESC',
+                [$ids],
+                [\Doctrine\DBAL\ArrayParameterType::INTEGER],
+            );
+            $out[] = [
+                'id' => (int) $r['id'],
+                'question' => (string) $r['question'],
+                'note' => $r['note'],
+                'coverage' => (string) $r['coverage'],
+                'askedBy' => (int) $r['asked_by'],
+                'publishedAt' => (string) $r['published_at'],
+                'articles' => $articles,
+            ];
+        }
+
+        return $out;
     }
 
     public static function mask(string $text): string

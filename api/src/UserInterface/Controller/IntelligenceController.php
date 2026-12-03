@@ -78,6 +78,46 @@ final class IntelligenceController
         ]);
     }
 
+    /** Publie une rumeur vérifiée (formulation relue par l'admin, sans données personnelles). */
+    #[IsGranted('ROLE_ADMIN')]
+    #[Route('/api/v1/admin/rumours/publish', name: 'api_v1_admin_rumours_publish', methods: ['POST'])]
+    public function publishRumour(Request $request): JsonResponse
+    {
+        try {
+            $p = $request->toArray();
+        } catch (\Throwable) {
+            return new JsonResponse(['error' => 'JSON invalide'], 400);
+        }
+        $question = trim((string) ($p['question'] ?? ''));
+        $coverage = (string) ($p['coverage'] ?? '');
+        if (mb_strlen($question) < 10 || !in_array($coverage, ['aucun_article', 'peu_documente', 'documente'], true)) {
+            return new JsonResponse(['error' => 'Question (10 caractères au moins) et couverture requises.'], 422);
+        }
+        $id = $this->intel->publishRumour(
+            $question,
+            isset($p['note']) ? (string) $p['note'] : null,
+            $coverage,
+            array_slice(array_map('intval', (array) ($p['articleIds'] ?? [])), 0, 5),
+            (int) ($p['askedBy'] ?? 1),
+        );
+
+        return new JsonResponse(['id' => $id], 201);
+    }
+
+    #[IsGranted('ROLE_ADMIN')]
+    #[Route('/api/v1/admin/rumours/published/{id}', name: 'api_v1_admin_rumours_unpublish', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function unpublishRumour(int $id): JsonResponse
+    {
+        return $this->intel->unpublishRumour($id) ? new JsonResponse(null, 204) : new JsonResponse(['error' => 'introuvable'], 404);
+    }
+
+    /** Rumeurs vérifiées publiées par l'équipe : ce que la presse suivie en dit. */
+    #[Route('/api/v1/rumours', name: 'api_v1_rumours', methods: ['GET'])]
+    public function publishedRumours(): JsonResponse
+    {
+        return new JsonResponse(['items' => $this->intel->publishedRumours()], 200, ['Cache-Control' => 'public, max-age=120']);
+    }
+
     /**
      * Flux RSS 2.0 filtrable (province, thème, langue) : reprise automatique par une radio, un site
      * ou un lecteur RSS. Les liens pointent vers l'article original (le média garde son audience).
