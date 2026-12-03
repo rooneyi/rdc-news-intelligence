@@ -1,0 +1,10 @@
+[Unit]
+Description=RDC News Intelligence - maintenance chaque nuit
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

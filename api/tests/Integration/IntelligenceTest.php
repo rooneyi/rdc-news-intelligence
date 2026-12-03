@@ -147,4 +147,15 @@ final class IntelligenceTest extends DatabaseTestCase
         self::assertStringContainsString('Signaux de la semaine', $text);
         self::assertStringContainsString('Sud-Kivu', $text);
     }
+
+    public function testPrivacyPurgeEmptiesOldMessagesOnly(): void
+    {
+        $this->db->insert('check_requests', ['query' => 'ancien message', 'channel' => 'whatsapp', 'status' => 'answered', 'created_at' => $this->at('-100 days'), 'chat_hash' => 'h']);
+        $this->db->insert('check_requests', ['query' => 'récent', 'channel' => 'whatsapp', 'status' => 'answered', 'created_at' => $this->at('-2 days'), 'chat_hash' => 'h']);
+        $tester = new \Symfony\Component\Console\Tester\CommandTester((new \Symfony\Bundle\FrameworkBundle\Console\Application(self::$kernel))->find('app:privacy:purge'));
+        $tester->execute([]);
+        self::assertSame(['', 'récent'], $this->db->fetchFirstColumn('SELECT query FROM check_requests ORDER BY created_at'));
+        self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(*) FROM check_requests WHERE chat_hash IS NULL'));
+    }
+
 }

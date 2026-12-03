@@ -1,0 +1,9 @@
+[Unit]
+Description=RDC News Intelligence - sauvegarde de la base et minimisation des données
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rdc-maintenance
+Nice=10
+IOSchedulingClass=idle
