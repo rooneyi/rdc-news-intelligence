@@ -70,6 +70,7 @@ final class CoverageReport implements ClaimCoverage
 
         // 1re étape (règles dures) : même lieu, mêmes chiffres, sens suffisant. Les mots communs sont notés à part.
         $candidates = [];
+        $factchecks = [];
         $rejected = [];
         foreach ($this->embeddings->nearest($vector, [], [], ClaimMatcher::FLOOR, 40) as $id => $sim) {
             $article = $this->articles->find((int) $id);
@@ -82,6 +83,14 @@ final class CoverageReport implements ClaimCoverage
                 continue;
             }
             $wordsWhy = ClaimMatcher::reject($claim, $lang, $places, $provinces, $article, $sim, true);
+            // Vérification déjà publiée par un fact-checker (Congo Check, Balobaki Check) : montrée à part,
+            // jamais comptée comme un média qui « rapporte » le fait (elle le dément souvent).
+            if ('factcheck' === ($catalog[(string) $article->sourceId()] ?? null)?->kind()) {
+                if (null === $wordsWhy && count($factchecks) < 2) {
+                    $factchecks[] = ['article' => $article, 'similarity' => $sim];
+                }
+                continue;
+            }
             $candidates[] = ['article' => $article, 'similarity' => $sim, 'words' => $wordsWhy];
             if (count($candidates) >= 8) {
                 break;
@@ -133,7 +142,7 @@ final class CoverageReport implements ClaimCoverage
         }
 
         if ([] === $matches) {
-            return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => count($catalog), 'rejected' => $rejected, 'verifiedBy' => $verifiedBy];
+            return ['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => count($catalog), 'rejected' => $rejected, 'verifiedBy' => $verifiedBy, 'factchecks' => $factchecks];
         }
 
         // Médias qui rapportent le même fait que l'article le plus proche, plus ceux des autres correspondances.
@@ -144,6 +153,7 @@ final class CoverageReport implements ClaimCoverage
                 $sourceIds[] = $m['article']->sourceId();
             }
         }
+        $sourceIds = array_filter($sourceIds, static fn ($id): bool => 'factcheck' !== ($catalog[(string) $id] ?? null)?->kind());
         $confidence = $this->confidence->assess(array_values(array_unique($sourceIds)), $this->ratings->all(), $catalog);
 
         // Synthèse « ce que disent les médias » déjà rédigée pour ce fait : affichée sans attendre le modèle.
@@ -154,7 +164,7 @@ final class CoverageReport implements ClaimCoverage
         } catch (\Throwable) {
         }
 
-        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog), 'storySummary' => $story, 'rejected' => $rejected, 'verifiedBy' => $verifiedBy,
+        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog), 'storySummary' => $story, 'rejected' => $rejected, 'verifiedBy' => $verifiedBy, 'factchecks' => $factchecks,
             'weak' => $weak];
     }
 
@@ -176,12 +186,22 @@ final class CoverageReport implements ClaimCoverage
         if (!$report['searched']) {
             return Phrases::t($lang, 'down');
         }
+        // Une vérification déjà publiée par un fact-checker passe avant tout le reste.
+        $head = [];
+        foreach ($report['factchecks'] ?? [] as $f) {
+            $a = $f['article'];
+            $head[] = '🧾 '.$b(Phrases::t($lang, 'factcheck', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId())).' ('.$a->publishedAtDate()->format('d/m/Y').')';
+            $head[] = '« '.mb_strimwidth($a->title(), 0, 160, '…').' »';
+            $head[] = (string) $a->link();
+            $head[] = '';
+        }
+        $prefix = [] === $head ? '' : implode("\n", $head)."\n";
         if ([] === $report['matches']) {
-            return implode("\n", [
-                '⚪ '.$b(Phrases::t($lang, 'nothing_title')),
+            return $prefix.implode("\n", [
+                '⚪ '.$b(Phrases::t($lang, [] === $head ? 'nothing_title' : 'nothing_other')),
                 Phrases::t($lang, 'nothing_count', $report['sourcesTracked']),
                 '',
-                Phrases::t($lang, 'nothing_advice'),
+                Phrases::t($lang, [] === $head ? 'nothing_advice' : 'nothing_advice_checked'),
             ]);
         }
 
@@ -232,7 +252,7 @@ final class CoverageReport implements ClaimCoverage
         $lines[] = '';
         $lines[] = 'ℹ️ '.Phrases::t($lang, 'footer');
 
-        return implode("\n", $lines);
+        return $prefix.implode("\n", $lines);
     }
 
     /** « aujourd'hui », « hier », « il y a 3 jours », sinon la date. */

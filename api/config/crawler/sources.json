@@ -217,7 +217,20 @@
         "sourceLang": "fr",
         "kind": "factcheck",
         "coverage": "national",
-        "enabled": true
+        "enabled": true,
+        "feedUrl": "https://congocheck.net/feed/",
+        "note": "Fact-checking (IFCN depuis 2019) : ses vérifications sont montrées à part par le bot, jamais comptées comme « média qui rapporte »."
+      },
+      {
+        "sourceId": "balobaki_check",
+        "name": "Balobaki Check",
+        "url": "https://balobakicheck.com/",
+        "sourceLang": "fr",
+        "kind": "factcheck",
+        "coverage": "national",
+        "enabled": true,
+        "feedUrl": "https://balobakicheck.com/feed/",
+        "note": "Fact-checking (Kinshasa) : vérifications montrées à part par le bot."
       },
       {
         "sourceId": "bbc_swahili",

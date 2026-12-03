@@ -73,6 +73,17 @@ final class CoverageReportTest extends TestCase
         self::assertStringNotContainsString('2 médias', $text);
     }
 
+    public function testFactCheckComesFirstAndIsNotCountedAsAMedia(): void
+    {
+        $fc = Article::create('Non, le Rwanda n’a pas annoncé de confinement suite au prétendu cas d’Ebola à Goma', 'Vérification.', 'congocheck', 'https://congocheck.net/non-rwanda-confinement', publishedAt: '2026-05-17T15:03:37+00:00');
+        $text = CoverageReport::format(['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => 37, 'factchecks' => [['article' => $fc, 'similarity' => 0.8]]], ['congocheck' => 'Congo Check'], new \DateTimeImmutable('2026-12-02'), 'fr', true);
+
+        self::assertStringStartsWith('🧾 *Déjà vérifié par Congo Check* (17/05/2026)', $text);
+        self::assertStringContainsString("https://congocheck.net/non-rwanda-confinement\n", $text);
+        self::assertStringContainsString('Aucun autre média suivi n’en parle', $text);
+        self::assertStringContainsString('Lisez la vérification ci-dessus', $text);
+    }
+
     public function testServiceDown(): void
     {
         self::assertStringContainsString('indisponible', CoverageReport::format(['matches' => [], 'confidence' => null, 'searched' => false, 'sourcesTracked' => 35]));
