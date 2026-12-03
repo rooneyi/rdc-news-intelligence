@@ -38,6 +38,9 @@ main() {
 	@auth header Authorization "Bearer {$RDC_TOKEN}"
 	handle @auth {
 		reverse_proxy 127.0.0.1:11434 {
+			# Ollama refuse (403) les requêtes dont l'hôte n'est pas local : on se présente comme tel.
+			header_up Host 127.0.0.1:11434
+			header_up -Origin
 			flush_interval -1
 		}
 	}
