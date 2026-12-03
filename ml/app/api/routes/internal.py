@@ -20,6 +20,8 @@ from app.services.vector_store_service import VectorStoreService
 from app.services import transcription_service
 from app.services.rdc import all_provinces, all_themes, chroma_metadata, enrich_text, prompt_block
 from app.schemas.article import ArticleOut
+from app.services import briefing
+from app.services.llm_service import LLMService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/internal/v1", tags=["Internal ML"])
@@ -291,4 +293,44 @@ def index_article(
         "context": ctx.to_dict(),
         "embedding": [float(x) for x in embedding],
         "model": getattr(embedding_service, "model_name", "inconnu"),
+    }
+
+
+class BriefItemIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=500)
+    source: str = Field(default="", max_length=120)
+    date: str = Field(default="", max_length=40)
+    text: str = Field(default="", max_length=8000)
+
+
+class SummarizeRequest(BaseModel):
+    mode: str = Field(..., pattern="^(story|digest)$")
+    items: list[BriefItemIn] = Field(..., min_length=1, max_length=20)
+    lang: str = Field(default="fr", max_length=8)
+    scope: str = Field(default="", max_length=120)
+    days: int = Field(default=7, ge=1, le=31)
+
+
+_brief_llm: LLMService | None = None
+
+
+@router.post("/summarize")
+async def summarize(payload: SummarizeRequest, x_internal_token: Optional[str] = Header(default=None)) -> dict[str, Any]:
+    """Synthèse neutre d'articles déjà choisis par l'API (même fait, ou note de veille)."""
+    _assert_token(x_internal_token)
+    global _brief_llm
+    if _brief_llm is None:
+        _brief_llm = LLMService()
+    items = [briefing.BriefItem(**i.model_dump()) for i in payload.items]
+    prompt, max_tokens = briefing.build_prompt(payload.mode, items, payload.lang, payload.scope, payload.days)
+    started = time.perf_counter()
+    try:
+        text = await _brief_llm.complete(prompt, max_tokens=max_tokens)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)[:200]) from e
+    return {
+        "text": text,
+        "lang": briefing.answer_language(payload.lang),
+        "model": _brief_llm.model,
+        "ms": int((time.perf_counter() - started) * 1000),
     }

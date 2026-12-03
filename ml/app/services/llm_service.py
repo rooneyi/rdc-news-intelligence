@@ -73,7 +73,8 @@ class LLMService:
             "options": self._ollama_options(temperature=temperature),
         }
         if num_predict is not None:
-            body["num_predict"] = num_predict
+            # Ollama lit la limite de longueur dans « options » (au niveau racine, elle était ignorée).
+            body["options"]["num_predict"] = num_predict
         return body
 
     def _model_candidates(self) -> list[str]:
@@ -382,6 +383,32 @@ Format : ÉLÉMENTS RAPPORTÉS, NUANCES, puis À RETENIR. Ne déclare jamais l�
         async for chunk in self.summarize_refined_stream(query, old_query, old_verdict, articles, channel):
             response_text += chunk
         return response_text
+
+    async def complete(self, prompt: str, max_tokens: int = 400, temperature: float = 0.2) -> str:
+        """Génération simple (non streamée) d'un prompt déjà construit : synthèses, notes de veille."""
+        url = f"{self.host}/api/generate"
+        last_error = "Erreur inconnue"
+        for model_name in self._model_candidates():
+            try:
+                await ollama_breaker.check()
+                async with httpx.AsyncClient(headers=ollama_headers(), timeout=httpx.Timeout(self.timeout, read=None)) as client:
+                    response = await client.post(
+                        url,
+                        json=self._ollama_body(model_name, prompt, stream=False, num_predict=max_tokens, temperature=temperature),
+                    )
+                if response.status_code != 200:
+                    last_error = f"Ollama {response.status_code} sur '{model_name}'"
+                    await ollama_breaker.record_failure(RuntimeError(last_error))
+                    continue
+                await ollama_breaker.record_success()
+                return (response.json().get("response") or "").strip()
+            except CircuitOpen as e:
+                last_error = str(e)
+                break
+            except Exception as e:  # noqa: BLE001
+                last_error = f"Ollama injoignable sur '{model_name}': {e}"
+                await ollama_breaker.record_failure(e)
+        raise RuntimeError(last_error)
 
     async def rerank(self, query: str, articles: List[ArticleOut]) -> List[ArticleOut]:
         """Utilise Mistral pour ré-évaluer la pertinence des articles et les re-classer."""

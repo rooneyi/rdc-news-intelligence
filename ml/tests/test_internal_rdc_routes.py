@@ -126,3 +126,55 @@ def test_transcribe_unavailable_without_whisper(client):
 def test_token_required(client):
     c, _ = client
     assert c.post("/internal/v1/enrich", json={"title": "x"}).status_code == 401
+
+
+def test_summarize_story_uses_only_given_articles(client, monkeypatch):
+    c, _ = client
+    from app.services import llm_service
+
+    seen = {}
+
+    async def fake_complete(self, prompt, max_tokens=400, temperature=0.2):
+        seen["prompt"], seen["max"] = prompt, max_tokens
+        return "Radio Okapi et Actualite.cd rapportent la réouverture des écoles ; le bilan diffère."
+
+    monkeypatch.setattr(llm_service.LLMService, "complete", fake_complete)
+    items = [
+        {"title": "Goma : les écoles rouvrent", "source": "Radio Okapi", "date": "2026-12-01", "text": "Les écoles rouvrent lundi."},
+        {"title": "Reprise des cours à Goma", "source": "Actualite.cd", "date": "2026-12-01", "text": "Les cours reprennent."},
+    ]
+    r = c.post("/internal/v1/summarize", json={"mode": "story", "items": items, "lang": "sw"}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["lang"] == "sw" and "Radio Okapi" in r.json()["text"]
+    assert "kiswahili" in seen["prompt"] and "[2] Actualite.cd" in seen["prompt"]
+    assert "vraie ou fausse" in seen["prompt"] and seen["max"] == 260
+
+
+def test_summarize_digest_lingala_falls_back_to_french(client, monkeypatch):
+    c, _ = client
+    from app.services import llm_service
+
+    async def fake_complete(self, prompt, max_tokens=400, temperature=0.2):
+        assert "en français" in prompt and "Nord-Kivu" in prompt
+        return "L'ESSENTIEL : …"
+
+    monkeypatch.setattr(llm_service.LLMService, "complete", fake_complete)
+    r = c.post(
+        "/internal/v1/summarize",
+        json={"mode": "digest", "scope": "Nord-Kivu", "lang": "ln", "items": [{"title": "Goma", "source": "7sur7.cd", "text": "…"}]},
+        headers=H,
+    )
+    assert r.status_code == 200 and r.json()["lang"] == "fr"
+
+
+def test_summarize_rejects_unknown_mode_and_bad_token(client):
+    c, _ = client
+    assert c.post("/internal/v1/summarize", json={"mode": "free", "items": [{"title": "x"}]}, headers=H).status_code == 422
+    assert c.post("/internal/v1/summarize", json={"mode": "story", "items": [{"title": "x"}]}).status_code in (401, 403)
+
+
+def test_ollama_body_puts_length_limit_in_options():
+    from app.services.llm_service import LLMService
+
+    body = LLMService(model="m", host="http://x")._ollama_body("m", "p", stream=False, num_predict=42)
+    assert body["options"]["num_predict"] == 42 and "num_predict" not in body
