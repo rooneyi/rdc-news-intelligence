@@ -42,6 +42,15 @@ final class DoctrineCheckStore implements CheckStore
         );
     }
 
+    public function feedback(int $id, bool $helpful): void
+    {
+        $this->em->getConnection()->executeStatement(
+            'UPDATE check_requests SET helpful = :h, feedback_at = :t WHERE id = :id',
+            ['h' => $helpful, 't' => (new \DateTimeImmutable())->format('Y-m-d H:i:s'), 'id' => $id],
+            ['h' => \Doctrine\DBAL\ParameterType::BOOLEAN],
+        );
+    }
+
     public function countAll(): int
     {
         return (int) $this->em->createQueryBuilder()

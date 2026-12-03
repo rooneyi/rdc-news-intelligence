@@ -75,6 +75,7 @@ final class IntelligenceController
         return new JsonResponse([
             'days' => $days = max(1, min(60, (int) $request->query->get('days', 7))),
             'items' => $this->intel->rumours($days, max(1, (int) $request->query->get('min', 2))),
+            'feedback' => $this->intel->feedbackStats($days),
         ]);
     }
 

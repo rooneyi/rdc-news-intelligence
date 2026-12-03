@@ -19,6 +19,7 @@ function RumeursPage() {
   const [items, setItems] = useState<Rumour[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [published, setPublished] = useState<PublishedRumour[]>([])
+  const [feedback, setFeedback] = useState<{ yes: number; no: number; asked: number } | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
 
   const reloadPublished = () => {
@@ -30,8 +31,11 @@ function RumeursPage() {
 
   useEffect(() => {
     setItems(null)
-    apiGet<{ items: Rumour[] }>(`/api/v1/admin/rumours?days=${days}`, { admin: true })
-      .then((r) => setItems(r.items))
+    apiGet<{ items: Rumour[]; feedback?: { yes: number; no: number; asked: number } }>(`/api/v1/admin/rumours?days=${days}`, { admin: true })
+      .then((r) => {
+        setItems(r.items)
+        setFeedback(r.feedback ?? null)
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Erreur'))
   }, [days])
 
@@ -59,6 +63,11 @@ function RumeursPage() {
         ))}
       </div>
       {error ? <p className="text-sm text-[var(--danger-ink)]">{error}</p> : null}
+      {feedback && feedback.yes + feedback.no > 0 ? (
+        <p className="text-sm text-[var(--ink-soft)]">
+          Retours des usagers sur la période : <b>{Math.round((100 * feedback.yes) / (feedback.yes + feedback.no))} % « utile »</b> ({feedback.yes} oui, {feedback.no} non, sur {feedback.asked} vérifications).
+        </p>
+      ) : null}
       {items && items.length === 0 ? <p className="text-[15px] text-[var(--ink-soft)]">Aucune question posée au moins deux fois sur la période.</p> : null}
       <ol className="flex flex-col gap-4">
         {(items ?? []).map((r, i) => {

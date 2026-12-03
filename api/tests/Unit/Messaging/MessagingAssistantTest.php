@@ -204,6 +204,23 @@ final class MessagingAssistantTest extends TestCase
         self::assertStringContainsString('si kama ni kweli', $text);
     }
 
+    public function testFeedbackAfterAnAnswerIsRecorded(): void
+    {
+        FakeChecks::$feedback = [];
+        $a = $this->assistant();
+        $a->handle(new InboundMessage('42', '40', 'text', 'Les écoles de Goma ferment demain', channel: 'telegram'));
+        self::assertStringContainsString('Répondez 1 (oui) ou 2 (non)', $this->sent[0]['body']['text']);
+
+        $a->handle(new InboundMessage('42', '41', 'text', '2', channel: 'telegram'));
+        self::assertSame([7 => false], FakeChecks::$feedback);
+        self::assertStringContainsString('vos retours servent', $this->sent[1]['body']['text']);
+        self::assertCount(1, $this->coverage->claims, '« 2 » n’est pas vérifié comme une rumeur');
+
+        // Sans réponse récente, « 1 » est un message comme un autre.
+        $a->handle(new InboundMessage('99', '42', 'text', '1', channel: 'telegram'));
+        self::assertSame([7 => false], FakeChecks::$feedback);
+    }
+
     public function testFollowUpReusesThePreviousTopic(): void
     {
         $a = $this->assistant();
@@ -328,6 +345,9 @@ final class FakeChecks implements CheckStore
 {
     public function save(CheckRequest $check): CheckRequest
     {
+        $r = new \ReflectionProperty($check, 'id');
+        $r->setValue($check, 7);
+
         return $check;
     }
 
@@ -343,6 +363,14 @@ final class FakeChecks implements CheckStore
 
     public function annotate(int $id, ?string $chatHash, ?string $lang, ?string $coverage): void
     {
+    }
+
+    /** @var array<int, bool> */
+    public static array $feedback = [];
+
+    public function feedback(int $id, bool $helpful): void
+    {
+        self::$feedback[$id] = $helpful;
     }
 }
 

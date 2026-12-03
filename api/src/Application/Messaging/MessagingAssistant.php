@@ -89,6 +89,11 @@ final class MessagingAssistant
             return;
         }
 
+        // « 1 » / « 2 » juste après une réponse : retour utile / pas utile (conversation privée).
+        if (!$msg->isGroup && !$auto && $this->recordFeedback($msg, $ownText)) {
+            return;
+        }
+
         // Commandes : sur le texte de la personne, pas sur le message cité.
         $command = GroupPolicy::command($ownText);
         $plain = null !== $command ? trim((string) preg_replace('/^\s*[\/!#]\p{L}+(@\S+)?/u', '', $ownText)) : $ownText;
@@ -128,6 +133,34 @@ final class MessagingAssistant
         $item = $this->cache->getItem('chat_topic_'.hash('sha256', $msg->channel.$msg->chatId));
 
         return $item->isHit() ? (string) $item->get() : null;
+    }
+
+    private static function feedbackKey(InboundMessage $msg): string
+    {
+        return 'last_check_'.hash('sha256', $msg->channel.$msg->chatId);
+    }
+
+    /** @return bool vrai si le message était un retour (1, 2, 👍, 👎) sur la dernière réponse */
+    private function recordFeedback(InboundMessage $msg, string $text): bool
+    {
+        $t = trim($text);
+        $yes = in_array($t, ['1', '👍', '1.', 'oui utile'], true);
+        $no = in_array($t, ['2', '👎', '2.'], true);
+        if (!$yes && !$no) {
+            return false;
+        }
+        $item = $this->cache->getItem(self::feedbackKey($msg));
+        if (!$item->isHit()) {
+            return false;
+        }
+        try {
+            $this->checks->feedback((int) $item->get(), $yes);
+        } catch (\Throwable) {
+        }
+        $this->cache->deleteItem(self::feedbackKey($msg));
+        $this->reply($msg, Phrases::t($this->lang, $yes ? 'feedback_yes' : 'feedback_no'));
+
+        return true;
     }
 
     private function rememberTopic(InboundMessage $msg, string $claim): void
@@ -295,7 +328,15 @@ final class MessagingAssistant
         }
         $names = $this->coverage->sourceNames();
         // 1) Réponse immédiate (quelques dizaines de millisecondes) : niveau, médias, date, liens.
-        $this->reply($msg, $prefix.CoverageReport::format($report, $names, null, $this->lang, 'whatsapp' === $msg->channel, $this->siteUrl), $replyTo);
+        $text = $prefix.CoverageReport::format($report, $names, null, $this->lang, 'whatsapp' === $msg->channel, $this->siteUrl);
+        if (!$msg->isGroup && !$auto && $report['searched'] && null !== $check && null !== $check->id()) {
+            $text .= "\n\n".Phrases::t($this->lang, 'feedback_ask');
+            $item = $this->cache->getItem(self::feedbackKey($msg));
+            $item->set($check->id());
+            $item->expiresAfter(1800);
+            $this->cache->save($item);
+        }
+        $this->reply($msg, $text, $replyTo);
         // 2) Puis, si le modèle est en ligne, un résumé court en second message (jamais pour un transfert spontané).
         if (!$auto && null === ($report['storySummary'] ?? null)) {
             $brief = $this->summary($report, $names, $msg);

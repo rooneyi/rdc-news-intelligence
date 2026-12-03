@@ -375,6 +375,17 @@ final class IntelligenceService
         );
     }
 
+    /** @return array{yes: int, no: int, asked: int} retours « utile ? » sur les réponses du bot */
+    public function feedbackStats(int $days = 30): array
+    {
+        $r = $this->db->fetchAssociative(
+            'SELECT COUNT(*) FILTER (WHERE helpful) AS yes, COUNT(*) FILTER (WHERE helpful = false) AS no, COUNT(*) AS asked FROM check_requests WHERE created_at >= :since',
+            ['since' => (new \DateTimeImmutable("-$days days"))->format('Y-m-d H:i:s')],
+        ) ?: [];
+
+        return ['yes' => (int) ($r['yes'] ?? 0), 'no' => (int) ($r['no'] ?? 0), 'asked' => (int) ($r['asked'] ?? 0)];
+    }
+
     public function unpublishRumour(int $id): bool
     {
         return (int) $this->db->executeStatement('DELETE FROM published_rumours WHERE id = :id', ['id' => $id]) > 0;
