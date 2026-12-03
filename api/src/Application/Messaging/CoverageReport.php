@@ -79,26 +79,28 @@ final class CoverageReport implements ClaimCoverage
      * @param array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int} $report
      * @param array<string, string> $sourceNames
      */
-    public static function format(array $report, array $sourceNames = [], ?\DateTimeImmutable $now = null): string
+    public static function format(array $report, array $sourceNames = [], ?\DateTimeImmutable $now = null, string $lang = 'fr'): string
     {
         $now ??= new \DateTimeImmutable();
         if (!$report['searched']) {
-            return 'Le service de recherche est momentanément indisponible. Réessayez dans quelques minutes.';
+            return Phrases::t($lang, 'down');
         }
         if ([] === $report['matches']) {
             return implode("\n", [
-                sprintf('🔎 Aucun des %d médias suivis n’a publié cette information.', $report['sourcesTracked']),
+                Phrases::t($lang, 'nothing', $report['sourcesTracked']),
                 '',
-                'Cela ne prouve pas qu’elle est fausse, mais prudence avant de la partager : attendez un média reconnu ou une source officielle.',
+                Phrases::t($lang, 'nothing_advice'),
                 '',
-                'Synthèse de presse, pas un verdict.',
+                Phrases::t($lang, 'not_verdict'),
             ]);
         }
 
         $c = $report['confidence'] ?? [];
         $names = array_map(static fn (array $s): string => (string) $s['name'], is_array($c['sources'] ?? null) ? $c['sources'] : []);
         $lines = [
-            sprintf('🔎 %s — %s', (string) ($c['label'] ?? 'Couverture'), (string) ($c['summary'] ?? '')),
+            'fr' === Phrases::lang($lang) || !isset($c['level'])
+                ? sprintf('🔎 %s — %s', (string) ($c['label'] ?? 'Couverture'), (string) ($c['summary'] ?? ''))
+                : '🔎 '.Phrases::t($lang, 'lvl_'.$c['level'], count($names)),
         ];
         if ([] !== $names) {
             $lines[] = '📰 '.implode(', ', array_slice($names, 0, 6)).(count($names) > 6 ? '…' : '');
@@ -108,11 +110,11 @@ final class CoverageReport implements ClaimCoverage
         $age = (int) $top->publishedAtDate()->diff($now)->format('%a');
         if ($age > self::OLD_AFTER_DAYS) {
             $lines[] = '';
-            $lines[] = sprintf('⚠️ L’article le plus proche date du %s (il y a %d jours). Une information ancienne repartagée comme nouvelle est une ruse fréquente.', $top->publishedAtDate()->format('d/m/Y'), $age);
+            $lines[] = Phrases::t($lang, 'old', $top->publishedAtDate()->format('d/m/Y'), $age);
         }
 
         $lines[] = '';
-        $lines[] = '📚 Articles :';
+        $lines[] = Phrases::t($lang, 'articles');
         foreach (array_slice($report['matches'], 0, 3) as $i => $m) {
             $a = $m['article'];
             $lines[] = sprintf(
@@ -125,7 +127,7 @@ final class CoverageReport implements ClaimCoverage
             );
         }
         $lines[] = '';
-        $lines[] = 'Synthèse de presse, pas un verdict : lisez les articles et vérifiez les dates. AIDE pour les alertes.';
+        $lines[] = Phrases::t($lang, 'not_verdict_long');
 
         return implode("\n", $lines);
     }

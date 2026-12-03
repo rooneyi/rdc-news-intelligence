@@ -34,6 +34,14 @@ final class DoctrineCheckStore implements CheckStore
         return $check;
     }
 
+    public function annotate(int $id, ?string $chatHash, ?string $lang, ?string $coverage): void
+    {
+        $this->em->getConnection()->executeStatement(
+            'UPDATE check_requests SET chat_hash = :h, lang = :l, coverage = :c WHERE id = :id',
+            ['h' => $chatHash, 'l' => $lang, 'c' => $coverage, 'id' => $id],
+        );
+    }
+
     public function countAll(): int
     {
         return (int) $this->em->createQueryBuilder()

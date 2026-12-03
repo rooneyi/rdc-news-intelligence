@@ -12,4 +12,7 @@ interface CheckStore
 
     /** @return list<CheckRequest> */
     public function latest(int $limit = 20): array;
+
+    /** Données du radar des rumeurs : personne (empreinte, jamais le numéro), langue, couverture trouvée. */
+    public function annotate(int $id, ?string $chatHash, ?string $lang, ?string $coverage): void;
 }

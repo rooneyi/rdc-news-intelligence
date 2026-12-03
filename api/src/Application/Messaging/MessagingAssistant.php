@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Messaging;
 
 use App\Application\Veille\DigestBuilder;
+use App\Application\Veille\VeilleNotes;
 use App\Domain\Check\Channel;
 use App\Domain\Check\CheckRequest;
 use App\Domain\Check\CheckStore;
@@ -13,6 +14,7 @@ use App\Domain\Rdc\RdcCatalog;
 use App\Domain\Veille\WatchRule;
 use App\Domain\Veille\WatchRuleRepository;
 use App\Infrastructure\Messaging\InboundMessage;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -46,8 +48,10 @@ final class MessagingAssistant
         private readonly ClaimCoverage $coverage,
         private readonly WatchRuleRepository $rules,
         private readonly DigestBuilder $digest,
+        private readonly VeilleNotes $notes,
         private readonly CheckStore $checks,
         private readonly LoggerInterface $logger,
+        private readonly CacheItemPoolInterface $cache,
         #[Autowire(service: 'limiter.whatsapp')]
         private readonly RateLimiterFactory $limiter,
         #[Autowire(service: 'limiter.messaging_group_auto')]
@@ -60,8 +64,12 @@ final class MessagingAssistant
     ) {
     }
 
+    /** Langue de la réponse en cours (fr, en, sw). */
+    private string $lang = 'fr';
+
     public function handle(InboundMessage $msg): void
     {
+        $this->lang = self::commandLang((string) $msg->text) ?? 'fr';
         $gw = $this->gateways->for($msg->channel);
         $ownText = trim($gw->stripMention((string) $msg->text));
 
@@ -73,7 +81,7 @@ final class MessagingAssistant
         $limiter = $auto ? $this->autoLimiter : $this->limiter;
         if (!$limiter->create(hash('sha256', $msg->channel.$msg->chatId))->consume(1)->isAccepted()) {
             if (!$auto) {
-                $this->reply($msg, "Vous avez envoyé beaucoup de messages. Réessayez dans quelques minutes, s'il vous plaît.");
+                $this->reply($msg, Phrases::t($this->lang, 'too_many'));
             }
 
             return;
@@ -95,12 +103,60 @@ final class MessagingAssistant
             return;
         }
         if ($msg->isGroup && '' === $plain && 'text' === $msg->kind) {
-            $this->reply($msg, "Répondez au message à vérifier en me mentionnant, ou écrivez /verifier suivi de l'information.", $msg->messageId);
+            $this->reply($msg, Phrases::t($this->lang, 'group_hint'), $msg->messageId);
 
             return;
         }
 
+        // Suite de conversation : « et à Bukavu ? » complète le sujet précédent de ce chat.
+        if ('text' === $msg->kind && !$auto && null !== ($topic = $this->followUpTopic($msg, $plain))) {
+            $plain = $topic.' — '.$plain;
+        }
+
         $this->checkContent($msg, $msg->kind, '' === $plain ? null : $plain, $msg->mediaRef, $msg->messageId, $auto);
+    }
+
+    /** Sujet précédent de ce chat si le message ressemble à une suite (« et à Goma ? », « na Bukavu? », « and Beni? »). */
+    private function followUpTopic(InboundMessage $msg, string $text): ?string
+    {
+        $t = trim($text);
+        if ('' === $t || mb_strlen($t) > 60 || !preg_match('/^(et|mais|alors|and|what about|na|pia|sasa|je|bongo|kasi)\b|^(à|a|au|en|in)\s+\p{Lu}/iu', $t)) {
+            return null;
+        }
+        $item = $this->cache->getItem('chat_topic_'.hash('sha256', $msg->channel.$msg->chatId));
+
+        return $item->isHit() ? (string) $item->get() : null;
+    }
+
+    private function rememberTopic(InboundMessage $msg, string $claim): void
+    {
+        $item = $this->cache->getItem('chat_topic_'.hash('sha256', $msg->channel.$msg->chatId));
+        $item->set(mb_substr(explode(' — ', $claim)[0], 0, 300));
+        $item->expiresAfter(900);
+        $this->cache->save($item);
+    }
+
+    /** Langue d'une commande connue (AIDE, MSAADA, HELP…), sinon null. */
+    public static function commandLang(string $text): ?string
+    {
+        $first = RdcCatalog::fold(strtok(trim($text), " \n") ?: '');
+
+        return match (true) {
+            in_array(ltrim($first, '/!#'), ['msaada', 'fuatilia', 'muhtasari', 'acha', 'thibitisha', 'kweli', 'jambo', 'habari'], true) => 'sw',
+            in_array(ltrim($first, '/!#'), ['help', 'follow', 'summary', 'check', 'hello', 'hi'], true) => 'en',
+            default => null,
+        };
+    }
+
+    /** Langue du message, détectée par le service ML (fr, en, sw ; lingala & co → français). */
+    private function detectLang(string $text): string
+    {
+        if (preg_match_all('/\p{L}+/u', $text) < 3) {
+            return $this->lang;
+        }
+        $ctx = $this->ml->enrich($text, '', true);
+
+        return Phrases::lang(isset($ctx['lang']) ? (string) $ctx['lang'] : null);
     }
 
     /**
@@ -119,23 +175,23 @@ final class MessagingAssistant
                 return;
             }
             $claim = $heard;
-            $prefix = sprintf("🎙️ J’ai compris : « %s »\n\n", mb_substr($heard, 0, 400));
+            $prefixKey = ['heard', mb_substr($heard, 0, 400)];
         } elseif ('image' === $kind) {
             $read = null === $mediaRef ? '' : $this->readImage($msg, $mediaRef);
             if (self::letters($read) < self::MIN_OCR_LETTERS && self::letters($claim) < self::MIN_OCR_LETTERS) {
                 if (!$auto) {
-                    $this->reply($msg, self::photoWithoutText(), $replyTo);
+                    $this->reply($msg, Phrases::t($this->lang, 'photo_no_text'), $replyTo);
                 }
 
                 return;
             }
             if (self::letters($read) >= self::MIN_OCR_LETTERS) {
                 $claim = trim($claim."\n".$read);
-                $prefix = sprintf("🖼️ Texte lu sur l’image : « %s »\n\n", mb_substr(self::oneLine($read), 0, 300));
+                $prefixKey = ['read_image', mb_substr(self::oneLine($read), 0, 300)];
             }
         } elseif (!in_array($kind, ['text'], true)) {
             if (!$auto) {
-                $this->reply($msg, self::help(), $replyTo);
+                $this->reply($msg, Phrases::t($this->lang, 'help'), $replyTo);
             }
 
             return;
@@ -143,7 +199,7 @@ final class MessagingAssistant
 
         if ('' === $claim) {
             if (!$auto) {
-                $this->reply($msg, self::help(), $replyTo);
+                $this->reply($msg, Phrases::t($this->lang, 'help'), $replyTo);
             }
 
             return;
@@ -152,7 +208,12 @@ final class MessagingAssistant
             return;
         }
 
-        $this->answer($msg, $claim, $prefix.($auto ? "🔎 Ce message transféré circule. Voici ce qu’en disent les médias suivis :\n\n" : ''), $replyTo, $auto);
+        $this->lang = $this->detectLang($claim);
+        if (isset($prefixKey)) {
+            $prefix = Phrases::t($this->lang, $prefixKey[0], $prefixKey[1])."\n\n";
+        }
+
+        $this->answer($msg, $claim, $prefix.($auto ? Phrases::t($this->lang, 'forwarded')."\n\n" : ''), $replyTo, $auto);
     }
 
     private function transcribe(InboundMessage $msg, ?string $mediaRef, ?string $replyTo, bool $auto): ?string
@@ -160,7 +221,7 @@ final class MessagingAssistant
         $audio = null === $mediaRef ? null : $this->gateways->for($msg->channel)->fetchMedia($mediaRef);
         if (null === $audio) {
             if (!$auto) {
-                $this->reply($msg, "Le message vocal est trop long ou n'a pas pu être téléchargé. Essayez un vocal de moins de 2 minutes, ou écrivez votre question.", $replyTo);
+                $this->reply($msg, Phrases::t($this->lang, 'voice_download'), $replyTo);
             }
 
             return null;
@@ -171,7 +232,7 @@ final class MessagingAssistant
         if (isset($t['error']) || '' === $text) {
             $this->logger->warning('[Messagerie] transcription impossible', ['error' => $t['error'] ?? 'vide']);
             if (!$auto) {
-                $this->reply($msg, "Je n'ai pas compris le message vocal. Pouvez-vous l'écrire, ou parler plus près du téléphone ?", $replyTo);
+                $this->reply($msg, Phrases::t($this->lang, 'voice_failed'), $replyTo);
             }
 
             return null;
@@ -199,12 +260,21 @@ final class MessagingAssistant
 
     private function answer(InboundMessage $msg, string $claim, string $prefix, ?string $replyTo, bool $auto): void
     {
+        $check = null;
         try {
-            $this->checks->save(CheckRequest::create(mb_substr($claim, 0, 2000), 'telegram' === $msg->channel ? Channel::Telegram : Channel::Whatsapp));
+            $check = $this->checks->save(CheckRequest::create(mb_substr($claim, 0, 2000), 'telegram' === $msg->channel ? Channel::Telegram : Channel::Whatsapp));
         } catch (\Throwable) {
         }
 
         $report = $this->coverage->forClaim($claim);
+        if (null !== $check && null !== $check->id()) {
+            try {
+                // Radar des rumeurs : empreinte de la conversation (jamais le numéro), langue, couverture.
+                $level = [] === $report['matches'] ? 'aucun_article' : (string) ($report['confidence']['level'] ?? 'trouve');
+                $this->checks->annotate($check->id(), hash('sha256', $msg->channel.'|'.$msg->chatId), $this->lang, $report['searched'] ? $level : null);
+            } catch (\Throwable) {
+            }
+        }
         // Spontanément, on ne répond que si des articles sont trouvés : pas de bruit dans le groupe.
         if ($auto && [] === $report['matches']) {
             return;
@@ -212,7 +282,8 @@ final class MessagingAssistant
         if (!$report['searched'] && $auto) {
             return;
         }
-        $this->reply($msg, $prefix.$this->summary($claim, $report).CoverageReport::format($report, $this->coverage->sourceNames()), $replyTo);
+        $this->rememberTopic($msg, $claim);
+        $this->reply($msg, $prefix.$this->summary($claim, $report).CoverageReport::format($report, $this->coverage->sourceNames(), null, $this->lang), $replyTo);
     }
 
     /**
@@ -235,7 +306,7 @@ final class MessagingAssistant
             $text = rtrim(mb_substr($text, 0, 1100)).'…';
         }
 
-        return "📝 Synthèse des articles (IA) :\n".$text."\n\n";
+        return Phrases::t($this->lang, 'ai_summary')."\n".$text."\n\n";
     }
 
     /** @return bool vrai si le texte était une commande traitée */
@@ -247,7 +318,12 @@ final class MessagingAssistant
         $replyTo = $msg->isGroup ? $msg->messageId : null;
 
         if (in_array($folded, ['aide', 'help', 'start', 'menu', 'msaada', 'lisalisi', 'salisa', '?', 'bonjour', 'jambo', 'mbote', 'moyo'], true)) {
-            $this->reply($msg, self::help(), $replyTo);
+            $this->reply($msg, Phrases::t($this->lang, 'help'), $replyTo);
+
+            return true;
+        }
+        if (in_array($first, ['note', 'notes', 'quotidien', 'daily', 'kila-siku'], true)) {
+            $this->subscribeNote($msg, $rest);
 
             return true;
         }
@@ -256,17 +332,17 @@ final class MessagingAssistant
 
             return true;
         }
-        if (in_array($folded, ['mes-alertes', 'alertes', 'liste'], true)) {
+        if (in_array($folded, ['mes-alertes', 'alertes', 'liste', 'my-alerts', 'alerts', 'arifa-zangu', 'arifa'], true)) {
             $this->listRules($msg);
 
             return true;
         }
-        if (in_array($first, ['suivre', 'fuatilia', 'landa', 'abonner'], true) && '' !== $rest) {
+        if (in_array($first, ['suivre', 'fuatilia', 'landa', 'abonner', 'follow'], true) && '' !== $rest) {
             $this->subscribe($msg, $rest);
 
             return true;
         }
-        if (in_array($first, ['resume', 'muhtasari', 'bokuse'], true)) {
+        if (in_array($first, ['resume', 'muhtasari', 'bokuse', 'summary'], true)) {
             $this->sendDigest($msg, $rest);
 
             return true;
@@ -389,8 +465,27 @@ final class MessagingAssistant
         return [array_values(array_unique($provinces)), array_values(array_unique($themes)), array_slice($keywords, 0, 5)];
     }
 
+    private function subscribeNote(InboundMessage $msg, string $spec): void
+    {
+        [$provinces] = self::parseSpec($spec);
+        $folded = RdcCatalog::fold($spec);
+        $scope = $provinces[0] ?? (in_array($folded, ['', 'rdc', 'drc', 'national', 'congo', 'pays'], true) ? VeilleNotes::NATIONAL : null);
+        if (null === $scope) {
+            $this->reply($msg, "Je n'ai pas reconnu la province. Exemple : NOTE Nord-Kivu, NOTE Kinshasa, ou NOTE RDC pour la note nationale.");
+
+            return;
+        }
+        $this->notes->subscribe($msg->channel, $msg->chatId, $scope, $this->lang);
+        $this->reply($msg, sprintf('✅ Vous recevrez chaque matin la note de veille « %s », rédigée à partir des articles des 3 derniers jours. STOP pour arrêter.', VeilleNotes::scopeName($scope)));
+        $note = $this->notes->latest($scope);
+        if (null !== $note) {
+            $this->reply($msg, $this->notes->toMessage($note));
+        }
+    }
+
     private function unsubscribe(InboundMessage $msg): void
     {
+        $this->notes->unsubscribeAll($msg->channel, $msg->chatId);
         $rules = $this->rules->byTarget($msg->channel, $msg->chatId);
         foreach ($rules as $rule) {
             $rule->deactivate();
@@ -418,6 +513,15 @@ final class MessagingAssistant
     private function sendDigest(InboundMessage $msg, string $spec): void
     {
         [$provinces, $themes] = self::parseSpec($spec);
+        // Note rédigée du jour si elle existe pour cette province (ou la note nationale).
+        if ([] === $themes) {
+            $note = $this->notes->latest($provinces[0] ?? VeilleNotes::NATIONAL);
+            if (null !== $note && new \DateTimeImmutable($note['createdAt']) > new \DateTimeImmutable('-36 hours')) {
+                $this->reply($msg, $this->notes->toMessage($note));
+
+                return;
+            }
+        }
         $d = $this->digest->build(7, $provinces[0] ?? null, $themes[0] ?? null, false);
         $this->reply($msg, $this->digest->toText($d));
     }
@@ -427,21 +531,8 @@ final class MessagingAssistant
         $this->gateways->for($msg->channel)->sendText($msg->chatId, $text, $replyTo);
     }
 
-    public static function help(): string
+    public static function help(string $lang = 'fr'): string
     {
-        return implode("\n", [
-            '👋 RDC News Intelligence — veille et vérification de l’actualité.',
-            '',
-            '• Envoyez l’information à vérifier : texte, vocal ou capture d’écran.',
-            '• Dans un groupe : répondez au message suspect en me mentionnant (« @moi vrai ? ») ou avec /verifier.',
-            '• SUIVRE Goma sécurité → alertes sur une province, un thème ou un mot',
-            '• RÉSUMÉ Kinshasa → note des 7 derniers jours',
-            '• MES ALERTES · STOP',
-            '',
-            'Kiswahili : FUATILIA Bukavu afya · MUHTASARI Goma · ACHA',
-            'Lingala : LANDA Kinshasa maponami · TIKA',
-            '',
-            'Les réponses résument des articles datés et citent leurs sources ; elles ne remplacent pas les communiqués officiels.',
-        ]);
+        return Phrases::t($lang, 'help');
     }
 }

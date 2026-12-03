@@ -32,12 +32,14 @@ final class MessagingAssistantTest extends TestCase
     private array $sent = [];
     private FakeMl $ml;
     private FakeCoverage $coverage;
+    private ArrayAdapter $cache;
 
     protected function setUp(): void
     {
         $this->sent = [];
         $this->ml = new FakeMl();
         $this->coverage = new FakeCoverage();
+        $this->cache = new ArrayAdapter();
     }
 
     private function assistant(bool $auto = true, bool $llm = false): MessagingAssistant
@@ -65,8 +67,10 @@ final class MessagingAssistantTest extends TestCase
             $this->coverage,
             new FakeRules(),
             (new \ReflectionClass(DigestBuilder::class))->newInstanceWithoutConstructor(),
+            (new \ReflectionClass(\App\Application\Veille\VeilleNotes::class))->newInstanceWithoutConstructor(),
             new FakeChecks(),
             new NullLogger(),
+            $this->cache,
             $limit('a', 50),
             $limit('b', 3),
             $auto,
@@ -174,6 +178,32 @@ final class MessagingAssistantTest extends TestCase
         self::assertStringNotContainsString('(IA)', $this->sent[0]['body']['text'], 'pas de résumé sans article');
     }
 
+    public function testAnswersInSwahiliWhenAskedInSwahili(): void
+    {
+        $this->assistant()->handle(new InboundMessage('42', '30', 'text', 'Ni kweli shule za Goma zimefungwa ?', channel: 'telegram'));
+        $text = $this->sent[0]['body']['text'];
+        self::assertStringContainsString('Makala:', $text);
+        self::assertStringContainsString('si hukumu', $text);
+    }
+
+    public function testFollowUpReusesThePreviousTopic(): void
+    {
+        $a = $this->assistant();
+        $a->handle(new InboundMessage('42', '31', 'text', 'Les écoles de Goma sont fermées ?', channel: 'telegram'));
+        $a->handle(new InboundMessage('42', '32', 'text', 'et à Bukavu ?', channel: 'telegram'));
+        self::assertSame('Les écoles de Goma sont fermées ? — et à Bukavu ?', $this->coverage->claims[1]);
+
+        // Un autre chat n'hérite pas du sujet.
+        $a->handle(new InboundMessage('99', '33', 'text', 'et à Bukavu ?', channel: 'telegram'));
+        self::assertSame('et à Bukavu ?', $this->coverage->claims[2]);
+    }
+
+    public function testHelpInEnglish(): void
+    {
+        $this->assistant()->handle(new InboundMessage('42', '34', 'text', 'help', channel: 'telegram'));
+        self::assertStringContainsString('Send the information to check', $this->sent[0]['body']['text']);
+    }
+
     public function testShortAsks(): void
     {
         self::assertTrue(MessagingAssistant::isShortAsk('c’est vrai ?'));
@@ -210,7 +240,12 @@ final class FakeMl implements MlClientInterface
 
     public function enrich(string $title, string $content = '', bool $isQuery = false): array
     {
-        return [];
+        return ['lang' => preg_match('/\b(habari|ni kweli|shule|imefungwa)\b/u', $title) ? 'sw' : (preg_match('/\b(the|is|true)\b/', $title) ? 'en' : 'fr')];
+    }
+
+    public function summarize(string $mode, array $items, string $lang = 'fr', string $scope = '', int $days = 7): array
+    {
+        return ['text' => 'Synthèse '.$mode, 'lang' => $lang];
     }
 
     public function embed(string $text): array
@@ -281,6 +316,10 @@ final class FakeChecks implements CheckStore
     public function latest(int $limit = 20): array
     {
         return [];
+    }
+
+    public function annotate(int $id, ?string $chatHash, ?string $lang, ?string $coverage): void
+    {
     }
 }
 
