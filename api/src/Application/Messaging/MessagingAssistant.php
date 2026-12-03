@@ -204,16 +204,6 @@ final class MessagingAssistant
         } catch (\Throwable) {
         }
 
-        if ($this->llmSummary) {
-            $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
-            $hasSources = [] !== (is_array($res['sources'] ?? null) ? $res['sources'] : []);
-            if (!isset($res['error']) && (!$auto || $hasSources)) {
-                $this->reply($msg, $prefix.self::formatAnswer($res), $replyTo);
-
-                return;
-            }
-        }
-
         $report = $this->coverage->forClaim($claim);
         // Spontanément, on ne répond que si des articles sont trouvés : pas de bruit dans le groupe.
         if ($auto && [] === $report['matches']) {
@@ -222,7 +212,30 @@ final class MessagingAssistant
         if (!$report['searched'] && $auto) {
             return;
         }
-        $this->reply($msg, $prefix.CoverageReport::format($report, $this->coverage->sourceNames()), $replyTo);
+        $this->reply($msg, $prefix.$this->summary($claim, $report).CoverageReport::format($report, $this->coverage->sourceNames()), $replyTo);
+    }
+
+    /**
+     * Résumé rédigé par le modèle de langage (GPU), seulement si des articles ont été trouvés.
+     * Modèle indisponible ou lent : la réponse part sans, avec les sources et le recoupement.
+     *
+     * @param array{matches: list<mixed>, searched: bool} $report
+     */
+    private function summary(string $claim, array $report): string
+    {
+        if (!$this->llmSummary || [] === $report['matches']) {
+            return '';
+        }
+        $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
+        $text = trim((string) ($res['summary'] ?? ''));
+        if (isset($res['error']) || '' === $text) {
+            return '';
+        }
+        if (mb_strlen($text) > 1100) {
+            $text = rtrim(mb_substr($text, 0, 1100)).'…';
+        }
+
+        return "📝 Synthèse des articles (IA) :\n".$text."\n\n";
     }
 
     /** @return bool vrai si le texte était une commande traitée */

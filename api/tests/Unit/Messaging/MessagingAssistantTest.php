@@ -40,7 +40,7 @@ final class MessagingAssistantTest extends TestCase
         $this->coverage = new FakeCoverage();
     }
 
-    private function assistant(bool $auto = true): MessagingAssistant
+    private function assistant(bool $auto = true, bool $llm = false): MessagingAssistant
     {
         $http = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             if (str_contains($url, '/media/') || str_contains($url, '/file/bot')) {
@@ -70,6 +70,7 @@ final class MessagingAssistantTest extends TestCase
             $limit('a', 50),
             $limit('b', 3),
             $auto,
+            $llm,
         );
     }
 
@@ -157,6 +158,20 @@ final class MessagingAssistantTest extends TestCase
 
         self::assertSame(['Est-ce que les cours reprennent lundi à Bunia ?'], $this->coverage->claims);
         self::assertStringContainsString('J’ai compris', $this->sent[0]['body']['text']);
+    }
+
+    public function testLlmSummaryIsAddedOnTopOfSources(): void
+    {
+        $this->assistant(llm: true)->handle(new InboundMessage('42', '20', 'text', 'Les écoles de Goma ferment demain', channel: 'telegram'));
+        $text = $this->sent[0]['body']['text'];
+        self::assertStringContainsString('Synthèse des articles (IA)', $text);
+        self::assertStringContainsString('Deux médias en parlent.', $text);
+        self::assertStringContainsString('Radio Okapi', $text);
+
+        $this->sent = [];
+        $this->coverage->found = false;
+        $this->assistant(llm: true)->handle(new InboundMessage('42', '21', 'text', 'Une rumeur inconnue de tous', channel: 'telegram'));
+        self::assertStringNotContainsString('(IA)', $this->sent[0]['body']['text'], 'pas de résumé sans article');
     }
 
     public function testShortAsks(): void
