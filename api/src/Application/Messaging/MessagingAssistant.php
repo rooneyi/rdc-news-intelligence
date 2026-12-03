@@ -61,6 +61,8 @@ final class MessagingAssistant
         /** Ajoute un résumé rédigé par le modèle de langage (lent sur un serveur sans GPU : plusieurs minutes). */
         #[Autowire('%env(bool:default:messaging_llm_summary:MESSAGING_LLM_SUMMARY)%')]
         private readonly bool $llmSummary = false,
+        #[Autowire('%env(default:frontend_default_url:FRONTEND_BASE_URL)%')]
+        private readonly string $siteUrl = '',
     ) {
     }
 
@@ -168,6 +170,10 @@ final class MessagingAssistant
         $replyTo = $msg->isGroup ? $replyTo : null;
         $claim = trim((string) $text);
         $prefix = '';
+        if (!$auto) {
+            // Retour immédiat « en train d'écrire… » : la personne sait que sa demande est prise.
+            $this->gateways->for($msg->channel)->typing($msg->chatId);
+        }
 
         if ('voice' === $kind) {
             $heard = $this->transcribe($msg, $mediaRef, $replyTo, $auto);
@@ -283,30 +289,62 @@ final class MessagingAssistant
             return;
         }
         $this->rememberTopic($msg, $claim);
-        $this->reply($msg, $prefix.$this->summary($claim, $report).CoverageReport::format($report, $this->coverage->sourceNames(), null, $this->lang), $replyTo);
+        // La synthèse déjà rédigée est en français : pour une autre langue, le modèle la réécrit ensuite.
+        if ('fr' !== $this->lang) {
+            $report['storySummary'] = null;
+        }
+        $names = $this->coverage->sourceNames();
+        // 1) Réponse immédiate (quelques dizaines de millisecondes) : niveau, médias, date, liens.
+        $this->reply($msg, $prefix.CoverageReport::format($report, $names, null, $this->lang, 'whatsapp' === $msg->channel, $this->siteUrl), $replyTo);
+        // 2) Puis, si le modèle est en ligne, un résumé court en second message (jamais pour un transfert spontané).
+        if (!$auto && null === ($report['storySummary'] ?? null)) {
+            $brief = $this->summary($report, $names, $msg);
+            if ('' !== $brief) {
+                $this->reply($msg, $brief, $replyTo);
+            }
+        }
     }
 
     /**
-     * Résumé rédigé par le modèle de langage (GPU), seulement si des articles ont été trouvés.
-     * Modèle indisponible ou lent : la réponse part sans, avec les sources et le recoupement.
+     * Résumé court rédigé par le modèle (GPU) à partir des articles trouvés, dans la langue de la personne.
+     * Modèle éteint ou lent : rien n'est envoyé, la première réponse suffit.
      *
-     * @param array{matches: list<mixed>, searched: bool} $report
+     * @param array{matches: list<array{article: \App\Domain\Article\Article, similarity: float}>} $report
+     * @param array<string, string>                                                                 $names
      */
-    private function summary(string $claim, array $report): string
+    private function summary(array $report, array $names, InboundMessage $msg): string
     {
         if (!$this->llmSummary || [] === $report['matches']) {
             return '';
         }
-        $res = $this->ml->generate(mb_substr($claim, 0, 1500), 3, 'whatsapp');
-        $text = trim((string) ($res['summary'] ?? ''));
+        $items = [];
+        $seen = [];
+        foreach ($report['matches'] as $m) {
+            $a = $m['article'];
+            $src = (string) $a->sourceId();
+            if (isset($seen[$src]) || count($items) >= 4) {
+                continue;
+            }
+            $seen[$src] = true;
+            $items[] = [
+                'title' => mb_substr($a->title(), 0, 300),
+                'source' => $names[$src] ?? $src,
+                'date' => $a->publishedAtDate()->format('Y-m-d'),
+                'text' => mb_substr($a->content(), 0, 1500),
+            ];
+        }
+        $this->gateways->for($msg->channel)->typing($msg->chatId);
+        $res = $this->ml->summarize('story', $items, $this->lang);
+        $text = trim((string) ($res['text'] ?? ''));
         if (isset($res['error']) || '' === $text) {
             return '';
         }
-        if (mb_strlen($text) > 1100) {
-            $text = rtrim(mb_substr($text, 0, 1100)).'…';
+        if (mb_strlen($text) > 900) {
+            $text = rtrim(mb_substr($text, 0, 900)).'…';
         }
+        $head = Phrases::t($this->lang, 'in_brief');
 
-        return Phrases::t($this->lang, 'ai_summary')."\n".$text."\n\n";
+        return '📝 '.('whatsapp' === $msg->channel ? '*'.$head.'*' : $head)."\n".$text;
     }
 
     /** @return bool vrai si le texte était une commande traitée */

@@ -134,6 +134,22 @@ final class WhapiClient implements MessagingGateway
         return '' === $bot ? $text : trim(str_replace('@'.$bot, '', $text));
     }
 
+    public function typing(string $chatId): void
+    {
+        if (!$this->isConfigured()) {
+            return;
+        }
+        try {
+            $this->httpClient->request('PUT', rtrim($this->base(), '/').'/presences/'.rawurlencode($chatId), [
+                'headers' => ['Authorization' => 'Bearer '.$this->token, 'Content-Type' => 'application/json'],
+                'json' => ['presence' => 'typing', 'delay' => 15],
+                'timeout' => 4,
+            ])->getStatusCode();
+        } catch (\Throwable) {
+            // Indicateur de confort : on n'interrompt jamais la réponse pour lui.
+        }
+    }
+
     public function sendText(string $chatId, string $body, ?string $replyToId = null): bool
     {
         if (!$this->isConfigured()) {

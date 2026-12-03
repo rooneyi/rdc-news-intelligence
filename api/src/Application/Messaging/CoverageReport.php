@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Messaging;
 
 use App\Application\Trust\ConfidenceIndex;
+use App\Application\Trust\StorySummaries;
 use App\Application\Veille\StoryMatcher;
 use App\Domain\Article\Article;
 use App\Domain\Article\ArticleRepository;
@@ -35,11 +36,12 @@ final class CoverageReport implements ClaimCoverage
         private readonly ConfidenceIndex $confidence,
         private readonly SourceRepository $sources,
         private readonly SourceRatingRepository $ratings,
+        private readonly ?StorySummaries $summaries = null,
     ) {
     }
 
     /**
-     * @return array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int}
+     * @return array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int, storySummary?: ?string}
      */
     public function forClaim(string $claim): array
     {
@@ -64,7 +66,8 @@ final class CoverageReport implements ClaimCoverage
         }
 
         // Médias qui rapportent le même fait que l'article le plus proche, plus ceux des autres correspondances.
-        $sourceIds = $this->stories->around($matches[0]['article'])['sources'];
+        $around = $this->stories->around($matches[0]['article']);
+        $sourceIds = $around['sources'];
         foreach ($matches as $m) {
             if (null !== $m['article']->sourceId() && $m['similarity'] >= self::MIN_SIMILARITY + 0.1) {
                 $sourceIds[] = $m['article']->sourceId();
@@ -72,64 +75,100 @@ final class CoverageReport implements ClaimCoverage
         }
         $confidence = $this->confidence->assess(array_values(array_unique($sourceIds)), $this->ratings->all(), $catalog);
 
-        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog)];
+        // Synthèse « ce que disent les médias » déjà rédigée pour ce fait : affichée sans attendre le modèle.
+        $story = null;
+        try {
+            $ids = array_values(array_filter(array_merge([$matches[0]['article']->id()], array_map(static fn (array $st) => $st['article']->id(), $around['story']))));
+            $story = $this->summaries?->lookup($ids)['text'] ?? null;
+        } catch (\Throwable) {
+        }
+
+        return ['matches' => $matches, 'confidence' => $confidence, 'searched' => true, 'sourcesTracked' => count($catalog), 'storySummary' => $story];
     }
 
+    /** Pastille de couleur par niveau : lisible d'un coup d'œil, avant tout texte. */
+    private const DOT = ['confirme' => '🟢', 'recoupe' => '🔵', 'source_unique' => '🟡', 'a_verifier' => '🟠'];
+
     /**
-     * @param array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int} $report
+     * Réponse courte et lisible sur un téléphone : le niveau d'abord, puis qui en parle, la date, deux liens.
+     *
+     * @param array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int, storySummary?: ?string} $report
      * @param array<string, string> $sourceNames
+     * @param bool   $bold    gras WhatsApp (*texte*) ; Telegram reçoit du texte brut
+     * @param string $siteUrl adresse du site, pour le lien « tous les détails »
      */
-    public static function format(array $report, array $sourceNames = [], ?\DateTimeImmutable $now = null, string $lang = 'fr'): string
+    public static function format(array $report, array $sourceNames = [], ?\DateTimeImmutable $now = null, string $lang = 'fr', bool $bold = false, string $siteUrl = ''): string
     {
         $now ??= new \DateTimeImmutable();
+        $b = static fn (string $t): string => $bold ? '*'.$t.'*' : $t;
         if (!$report['searched']) {
             return Phrases::t($lang, 'down');
         }
         if ([] === $report['matches']) {
             return implode("\n", [
-                Phrases::t($lang, 'nothing', $report['sourcesTracked']),
+                '⚪ '.$b(Phrases::t($lang, 'nothing_title')),
+                Phrases::t($lang, 'nothing_count', $report['sourcesTracked']),
                 '',
                 Phrases::t($lang, 'nothing_advice'),
-                '',
-                Phrases::t($lang, 'not_verdict'),
             ]);
         }
 
         $c = $report['confidence'] ?? [];
+        $level = (string) ($c['level'] ?? 'source_unique');
         $names = array_map(static fn (array $s): string => (string) $s['name'], is_array($c['sources'] ?? null) ? $c['sources'] : []);
-        $lines = [
-            'fr' === Phrases::lang($lang) || !isset($c['level'])
-                ? sprintf('🔎 %s — %s', (string) ($c['label'] ?? 'Couverture'), (string) ($c['summary'] ?? ''))
-                : '🔎 '.Phrases::t($lang, 'lvl_'.$c['level'], count($names)),
-        ];
-        if ([] !== $names) {
-            $lines[] = '📰 '.implode(', ', array_slice($names, 0, 6)).(count($names) > 6 ? '…' : '');
+        $title = isset(self::DOT[$level]) ? Phrases::t($lang, 'short_'.$level) : (string) ($c['label'] ?? Phrases::t($lang, 'short_source_unique'));
+        $lines = [(self::DOT[$level] ?? '🟡').' '.$b($title)];
+        if (count($names) > 1) {
+            $shown = array_slice($names, 0, 4);
+            $lines[] = Phrases::t($lang, 'media_count', count($names)).' : '.implode(' · ', $shown).(count($names) > 4 ? ' +'.(count($names) - 4) : '');
+        } elseif (1 === count($names)) {
+            $lines[] = Phrases::t($lang, 'media_one', $names[0]);
         }
 
+        $dates = array_map(static fn (array $m): \DateTimeImmutable => $m['article']->publishedAtDate(), $report['matches']);
+        $latest = max($dates);
+        $lines[] = '📅 '.Phrases::t($lang, 'latest', self::ago($latest, $now, $lang));
         $top = $report['matches'][0]['article'];
         $age = (int) $top->publishedAtDate()->diff($now)->format('%a');
         if ($age > self::OLD_AFTER_DAYS) {
+            $lines[] = '⚠️ '.Phrases::t($lang, 'old', $top->publishedAtDate()->format('d/m/Y'), $age);
+        }
+
+        $summary = trim((string) ($report['storySummary'] ?? ''));
+        if ('' !== $summary) {
             $lines[] = '';
-            $lines[] = Phrases::t($lang, 'old', $top->publishedAtDate()->format('d/m/Y'), $age);
+            $lines[] = '📝 '.$b(Phrases::t($lang, 'in_brief'));
+            $lines[] = mb_strlen($summary) > 700 ? rtrim(mb_substr($summary, 0, 700)).'…' : $summary;
         }
 
         $lines[] = '';
-        $lines[] = Phrases::t($lang, 'articles');
-        foreach (array_slice($report['matches'], 0, 3) as $i => $m) {
+        $lines[] = '🔗 '.$b(Phrases::t($lang, 'read'));
+        foreach (array_slice($report['matches'], 0, 2) as $m) {
             $a = $m['article'];
-            $lines[] = sprintf(
-                '%d. %s (%s, %s) %s',
-                $i + 1,
-                mb_strimwidth($a->title(), 0, 110, '…'),
-                $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId(),
-                $a->publishedAtDate()->format('d/m/Y'),
-                (string) $a->link(),
-            );
+            $lines[] = sprintf('• %s (%s) — %s', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId(), $a->publishedAtDate()->format('d/m'), mb_strimwidth($a->title(), 0, 80, '…'));
+            $lines[] = (string) $a->link();
+        }
+        if ('' !== $siteUrl && null !== $top->id()) {
+            $lines[] = '';
+            $lines[] = '🌐 '.Phrases::t($lang, 'details').' '.rtrim($siteUrl, '/').'/articles/'.$top->id();
         }
         $lines[] = '';
-        $lines[] = Phrases::t($lang, 'not_verdict_long');
+        $lines[] = 'ℹ️ '.Phrases::t($lang, 'footer');
 
         return implode("\n", $lines);
+    }
+
+    /** « aujourd'hui », « hier », « il y a 3 jours », sinon la date. */
+    public static function ago(\DateTimeImmutable $date, \DateTimeImmutable $now, string $lang = 'fr'): string
+    {
+        $days = (int) $date->setTime(0, 0)->diff($now->setTime(0, 0))->format('%r%a');
+
+        return match (true) {
+            $days <= 0 => Phrases::t($lang, 'today'),
+            1 === $days => Phrases::t($lang, 'yesterday'),
+            $days <= 7 => Phrases::t($lang, 'days_ago', $days),
+            default => $date->format('d/m/Y'),
+        };
     }
 
     /** @return array<string, string> */

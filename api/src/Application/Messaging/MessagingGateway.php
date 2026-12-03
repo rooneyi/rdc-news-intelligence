@@ -15,6 +15,9 @@ interface MessagingGateway
     /** Envoie un texte, en réponse au message $replyToId si donné (bulle citée). */
     public function sendText(string $chatId, string $body, ?string $replyToId = null): bool;
 
+    /** Indique « en train d'écrire… » pendant la recherche (sans effet si le canal ne répond pas). */
+    public function typing(string $chatId): void;
+
     /** Retire la mention du bot d'un texte (« @bot vrai ? » → « vrai ? »). */
     public function stripMention(string $text): string;
 

@@ -19,8 +19,9 @@ final class CoverageReportTest extends TestCase
     {
         $text = CoverageReport::format(['matches' => [], 'confidence' => null, 'searched' => true, 'sourcesTracked' => 35]);
 
-        self::assertStringContainsString('Aucun des 35 médias suivis', $text);
-        self::assertStringContainsString('ne prouve pas qu’elle est fausse', $text);
+        self::assertStringContainsString('Aucun média suivi n’en parle', $text);
+        self::assertStringContainsString('35 médias vérifiés', $text);
+        self::assertStringContainsString('ne prouve pas que c’est faux', $text);
         self::assertStringNotContainsString('FAUX', $text);
     }
 
@@ -29,17 +30,18 @@ final class CoverageReportTest extends TestCase
         $now = new \DateTimeImmutable('2026-12-02T10:00:00+00:00');
         $report = [
             'matches' => [['article' => self::article('2026-03-01T08:00:00+00:00'), 'similarity' => 0.74]],
-            'confidence' => ['label' => 'Confirmé par plusieurs médias fiables', 'summary' => '3 médias distincts rapportent ce fait.', 'sources' => [['name' => 'Radio Okapi'], ['name' => 'Actualite.cd'], ['name' => 'OMS']]],
+            'confidence' => ['level' => 'confirme', 'label' => 'Confirmé par plusieurs médias fiables', 'summary' => '3 médias distincts rapportent ce fait.', 'sources' => [['name' => 'Radio Okapi'], ['name' => 'Actualite.cd'], ['name' => 'OMS']]],
             'searched' => true,
             'sourcesTracked' => 35,
         ];
-        $text = CoverageReport::format($report, ['radiookapi' => 'Radio Okapi'], $now);
+        $text = CoverageReport::format($report, ['radiookapi' => 'Radio Okapi'], $now, 'fr', true, 'https://site.test');
 
-        self::assertStringContainsString('Confirmé par plusieurs médias fiables', $text);
-        self::assertStringContainsString('Radio Okapi, Actualite.cd, OMS', $text);
+        self::assertStringStartsWith('🟢 *Confirmé par plusieurs médias fiables*', $text);
+        self::assertStringContainsString('3 médias : Radio Okapi · Actualite.cd · OMS', $text);
         self::assertStringContainsString('date du 01/03/2026', $text);
-        self::assertStringContainsString('(Radio Okapi, 01/03/2026) https://radiookapi.net/ebola', $text);
-        self::assertStringContainsString('pas un verdict', $text);
+        self::assertStringContainsString("• Radio Okapi (01/03)", $text);
+        self::assertStringContainsString("\nhttps://radiookapi.net/ebola", $text);
+        self::assertStringContainsString('pas si c’est vrai', $text);
     }
 
     public function testRecentArticleHasNoAgeWarning(): void
@@ -48,6 +50,17 @@ final class CoverageReportTest extends TestCase
         $text = CoverageReport::format(['matches' => [['article' => self::article('2026-12-01T08:00:00+00:00'), 'similarity' => 0.8]], 'confidence' => ['label' => 'Source unique', 'summary' => 'Un seul média.', 'sources' => []], 'searched' => true, 'sourcesTracked' => 35], [], $now);
 
         self::assertStringNotContainsString('⚠️', $text);
+        self::assertStringContainsString('Article le plus récent : hier', $text);
+    }
+
+    public function testPrecomputedSummaryIsShownInline(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-02T10:00:00+00:00');
+        $text = CoverageReport::format(['matches' => [['article' => self::article('2026-12-02T08:00:00+00:00'), 'similarity' => 0.8]], 'confidence' => ['level' => 'recoupe', 'sources' => [['name' => 'A'], ['name' => 'B']]], 'searched' => true, 'sourcesTracked' => 35, 'storySummary' => 'Les deux médias rapportent la reprise.'], [], $now);
+
+        self::assertStringStartsWith('🔵 Rapporté par plusieurs médias', $text);
+        self::assertStringContainsString("En bref (résumé IA des articles)\nLes deux médias rapportent la reprise.", $text);
+        self::assertStringContainsString('aujourd’hui', $text);
     }
 
     public function testServiceDown(): void

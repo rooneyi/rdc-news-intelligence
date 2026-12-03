@@ -30,6 +30,8 @@ final class MessagingAssistantTest extends TestCase
 {
     /** @var list<array{url: string, body: array<string, mixed>}> */
     private array $sent = [];
+    /** @var list<string> */
+    private array $typing = [];
     private FakeMl $ml;
     private FakeCoverage $coverage;
     private ArrayAdapter $cache;
@@ -37,6 +39,7 @@ final class MessagingAssistantTest extends TestCase
     protected function setUp(): void
     {
         $this->sent = [];
+        $this->typing = [];
         $this->ml = new FakeMl();
         $this->coverage = new FakeCoverage();
         $this->cache = new ArrayAdapter();
@@ -50,6 +53,11 @@ final class MessagingAssistantTest extends TestCase
             }
             if (str_contains($url, '/getFile')) {
                 return new MockResponse(json_encode(['ok' => true, 'result' => ['file_path' => 'photos/p.jpg', 'file_size' => 10]]));
+            }
+            if (str_contains($url, '/presences/') || str_contains($url, '/sendChatAction')) {
+                $this->typing[] = $url;
+
+                return new MockResponse(json_encode(['ok' => true]));
             }
             $this->sent[] = ['url' => $url, 'body' => json_decode((string) ($options['body'] ?? '{}'), true) ?: []];
 
@@ -96,7 +104,7 @@ final class MessagingAssistantTest extends TestCase
         self::assertSame(['Les écoles de Goma ferment demain sur ordre du gouverneur'], $this->coverage->claims);
         self::assertCount(1, $this->sent);
         self::assertSame('m1', $this->sent[0]['body']['quoted'] ?? null, 'la réponse cite la rumeur');
-        self::assertStringContainsString('pas un verdict', $this->sent[0]['body']['body']);
+        self::assertStringContainsString('pas si c’est vrai', $this->sent[0]['body']['body']);
         self::assertStringContainsString('Radio Okapi', $this->sent[0]['body']['body']);
     }
 
@@ -124,7 +132,7 @@ final class MessagingAssistantTest extends TestCase
         $rumour = 'Transférez : épidémie de choléra à Kalemie, 200 morts cachés par les autorités';
         $this->assistant()->handle(new InboundMessage('g@g.us', 'm5', 'text', $rumour, isGroup: true, forwarded: true));
         self::assertCount(1, $this->sent);
-        self::assertStringContainsString('message transféré circule', $this->sent[0]['body']['body']);
+        self::assertStringContainsString('Message transféré', $this->sent[0]['body']['body']);
         self::assertSame('m5', $this->sent[0]['body']['quoted']);
 
         $this->sent = [];
@@ -164,26 +172,36 @@ final class MessagingAssistantTest extends TestCase
         self::assertStringContainsString('J’ai compris', $this->sent[0]['body']['text']);
     }
 
-    public function testLlmSummaryIsAddedOnTopOfSources(): void
+    public function testSourcesComeFirstThenTheAiSummaryAsASecondMessage(): void
     {
         $this->assistant(llm: true)->handle(new InboundMessage('42', '20', 'text', 'Les écoles de Goma ferment demain', channel: 'telegram'));
-        $text = $this->sent[0]['body']['text'];
-        self::assertStringContainsString('Synthèse des articles (IA)', $text);
-        self::assertStringContainsString('Deux médias en parlent.', $text);
-        self::assertStringContainsString('Radio Okapi', $text);
+        self::assertCount(2, $this->sent);
+        self::assertStringContainsString('Radio Okapi', $this->sent[0]['body']['text'], 'la réponse rapide part d’abord');
+        self::assertStringNotContainsString('résumé IA', $this->sent[0]['body']['text']);
+        self::assertStringContainsString('En bref (résumé IA des articles)', $this->sent[1]['body']['text']);
+        self::assertStringContainsString('Synthèse story', $this->sent[1]['body']['text']);
+        self::assertNotEmpty($this->typing, 'indicateur « en train d’écrire »');
 
         $this->sent = [];
         $this->coverage->found = false;
         $this->assistant(llm: true)->handle(new InboundMessage('42', '21', 'text', 'Une rumeur inconnue de tous', channel: 'telegram'));
-        self::assertStringNotContainsString('(IA)', $this->sent[0]['body']['text'], 'pas de résumé sans article');
+        self::assertCount(1, $this->sent, 'pas de résumé sans article');
+    }
+
+    public function testWhatsappAnswerIsShortAndBold(): void
+    {
+        $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', '22', 'text', 'Les écoles de Goma ferment demain'));
+        $body = $this->sent[0]['body']['body'];
+        self::assertMatchesRegularExpression('/^[🟢🔵🟡🟠] \*/u', $body, 'le niveau d’abord, en gras');
+        self::assertLessThan(900, mb_strlen($body));
     }
 
     public function testAnswersInSwahiliWhenAskedInSwahili(): void
     {
         $this->assistant()->handle(new InboundMessage('42', '30', 'text', 'Ni kweli shule za Goma zimefungwa ?', channel: 'telegram'));
         $text = $this->sent[0]['body']['text'];
-        self::assertStringContainsString('Makala:', $text);
-        self::assertStringContainsString('si hukumu', $text);
+        self::assertStringContainsString('Soma', $text);
+        self::assertStringContainsString('si kama ni kweli', $text);
     }
 
     public function testFollowUpReusesThePreviousTopic(): void

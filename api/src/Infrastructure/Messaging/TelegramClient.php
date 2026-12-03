@@ -138,6 +138,13 @@ final class TelegramClient implements MessagingGateway
         return '' === $bot ? $text : trim((string) preg_replace('/@'.preg_quote($bot, '/').'\b/i', '', $text));
     }
 
+    public function typing(string $chatId): void
+    {
+        if ($this->isConfigured()) {
+            $this->call('sendChatAction', ['chat_id' => $chatId, 'action' => 'typing']);
+        }
+    }
+
     public function sendText(string $chatId, string $body, ?string $replyToId = null): bool
     {
         if (!$this->isConfigured()) {
