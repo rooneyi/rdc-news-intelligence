@@ -4,7 +4,9 @@ import { Logo } from './Logo'
 
 const NAV = [
   { to: '/articles', label: 'Articles' },
+  { to: '/notes', label: 'Notes du jour' },
   { to: '/signaux', label: 'Signaux' },
+  { to: '/rumeurs', label: 'Rumeurs' },
   { to: '/acteurs', label: 'Acteurs' },
   { to: '/provinces', label: 'Provinces' },
   { to: '/medias', label: 'Médias' },

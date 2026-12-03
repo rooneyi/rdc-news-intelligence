@@ -31,7 +31,9 @@ export function useAppNavigation(): NavSection[] {
       title: 'Actualité',
       items: [
         { to: '/articles', label: 'Articles', icon: Icons.feed, active: is('/articles') },
+        { to: '/notes', label: 'Notes du jour', icon: Icons.note, active: is('/notes') },
         { to: '/signaux', label: 'Signaux et angles morts', icon: Icons.pulse, active: is('/signaux') },
+        { to: '/rumeurs', label: 'Rumeurs vérifiées', icon: Icons.chat, active: is('/rumeurs') },
         { to: '/acteurs', label: 'Acteurs', icon: Icons.users, active: is('/acteurs') },
         { to: '/provinces', label: 'Provinces', icon: Icons.map, active: is('/provinces') },
         { to: '/medias', label: 'Médias et crédibilité', icon: Icons.shield, active: is('/medias') },

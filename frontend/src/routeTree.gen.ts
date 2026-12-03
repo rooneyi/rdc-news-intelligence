@@ -15,7 +15,9 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ArticlesRouteImport } from './routes/articles'
 import { Route as AskRouteImport } from './routes/ask'
 import { Route as MediasRouteImport } from './routes/medias'
+import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ProvincesRouteImport } from './routes/provinces'
+import { Route as RumeursRouteImport } from './routes/rumeurs'
 import { Route as SignauxRouteImport } from './routes/signaux'
 import { Route as VeilleRouteImport } from './routes/veille'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
@@ -57,9 +59,19 @@ const MediasRoute = MediasRouteImport.update({
   path: '/medias',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotesRoute = NotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProvincesRoute = ProvincesRouteImport.update({
   id: '/provinces',
   path: '/provinces',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RumeursRoute = RumeursRouteImport.update({
+  id: '/rumeurs',
+  path: '/rumeurs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignauxRoute = SignauxRouteImport.update({
@@ -120,7 +132,9 @@ export interface FileRoutesByFullPath {
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/medias': typeof MediasRoute
+  '/notes': typeof NotesRoute
   '/provinces': typeof ProvincesRoute
+  '/rumeurs': typeof RumeursRoute
   '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
@@ -138,7 +152,9 @@ export interface FileRoutesByTo {
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/medias': typeof MediasRoute
+  '/notes': typeof NotesRoute
   '/provinces': typeof ProvincesRoute
+  '/rumeurs': typeof RumeursRoute
   '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
@@ -158,7 +174,9 @@ export interface FileRoutesById {
   '/articles': typeof ArticlesRoute
   '/ask': typeof AskRoute
   '/medias': typeof MediasRoute
+  '/notes': typeof NotesRoute
   '/provinces': typeof ProvincesRoute
+  '/rumeurs': typeof RumeursRoute
   '/signaux': typeof SignauxRoute
   '/veille': typeof VeilleRoute
   '/admin/alerts': typeof AdminAlertsRoute
@@ -179,7 +197,9 @@ export interface FileRouteTypes {
     | '/articles'
     | '/ask'
     | '/medias'
+    | '/notes'
     | '/provinces'
+    | '/rumeurs'
     | '/signaux'
     | '/veille'
     | '/admin/alerts'
@@ -197,7 +217,9 @@ export interface FileRouteTypes {
     | '/articles'
     | '/ask'
     | '/medias'
+    | '/notes'
     | '/provinces'
+    | '/rumeurs'
     | '/signaux'
     | '/veille'
     | '/admin/alerts'
@@ -216,7 +238,9 @@ export interface FileRouteTypes {
     | '/articles'
     | '/ask'
     | '/medias'
+    | '/notes'
     | '/provinces'
+    | '/rumeurs'
     | '/signaux'
     | '/veille'
     | '/admin/alerts'
@@ -236,7 +260,9 @@ export interface RootRouteChildren {
   ArticlesRoute: typeof ArticlesRoute
   AskRoute: typeof AskRoute
   MediasRoute: typeof MediasRoute
+  NotesRoute: typeof NotesRoute
   ProvincesRoute: typeof ProvincesRoute
+  RumeursRoute: typeof RumeursRoute
   SignauxRoute: typeof SignauxRoute
   VeilleRoute: typeof VeilleRoute
   ArticlesIdRoute: typeof ArticlesIdRoute
@@ -286,11 +312,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MediasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notes': {
+      id: '/notes'
+      path: '/notes'
+      fullPath: '/notes'
+      preLoaderRoute: typeof NotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/provinces': {
       id: '/provinces'
       path: '/provinces'
       fullPath: '/provinces'
       preLoaderRoute: typeof ProvincesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rumeurs': {
+      id: '/rumeurs'
+      path: '/rumeurs'
+      fullPath: '/rumeurs'
+      preLoaderRoute: typeof RumeursRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signaux': {
@@ -395,7 +435,9 @@ const rootRouteChildren: RootRouteChildren = {
   ArticlesRoute: ArticlesRoute,
   AskRoute: AskRoute,
   MediasRoute: MediasRoute,
+  NotesRoute: NotesRoute,
   ProvincesRoute: ProvincesRoute,
+  RumeursRoute: RumeursRoute,
   SignauxRoute: SignauxRoute,
   VeilleRoute: VeilleRoute,
   ArticlesIdRoute: ArticlesIdRoute,

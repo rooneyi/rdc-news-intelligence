@@ -16,7 +16,9 @@ export function SiteFooter() {
           title="Produit"
           links={[
             { to: '/articles', label: 'Articles' },
+            { to: '/notes', label: 'Notes du jour' },
             { to: '/signaux', label: 'Signaux et angles morts' },
+            { to: '/rumeurs', label: 'Rumeurs vérifiées' },
             { to: '/acteurs', label: 'Acteurs' },
             { to: '/provinces', label: 'Provinces' },
             { to: '/medias', label: 'Médias et crédibilité' },

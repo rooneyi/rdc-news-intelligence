@@ -129,6 +129,7 @@ function ArticlePage() {
 
   const toc = [
     { href: '#apercu', label: 'Aperçu' },
+    ...(data?.storySummary ? [{ href: '#medias-disent', label: 'Ce que disent les médias' }] : []),
     { href: '#recoupement', label: `Confiance${data ? ` · ${data.confidence?.count ?? data.corroboration.count}` : ''}` },
     { href: '#fil', label: `Fil de l’histoire${data ? ` · ${data.story.length + 1}` : ''}` },
     { href: '#theme', label: `Même thème${data ? ` · ${data.related.length}` : ''}` },
@@ -251,6 +252,18 @@ function ArticlePage() {
                   </div>
                 ) : null}
               </section>
+
+              {data?.storySummary ? (
+                <section id="medias-disent" className="scroll-mt-24 border-t border-[var(--line)] pt-10 mt-12">
+                  <h2 className="text-xl font-semibold tracking-tight">Ce que disent les médias</h2>
+                  <p className="mt-3 whitespace-pre-line text-[15px] leading-7">{data.storySummary.text}</p>
+                  <p className="mt-3 text-xs leading-5 text-[var(--ink-soft)]">
+                    Synthèse rédigée par l’IA à partir des articles de {data.storySummary.sources} médias listés ci-dessous, le{' '}
+                    {new Date(data.storySummary.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}. Elle
+                    résume ce qui est rapporté ; elle ne dit pas si c’est vrai. Vérifiez toujours dans les articles.
+                  </p>
+                </section>
+              ) : null}
 
               {data && data.confidence && conf ? (
                 <section id="recoupement" className="scroll-mt-24 border-t border-[var(--line)] pt-10 mt-12">

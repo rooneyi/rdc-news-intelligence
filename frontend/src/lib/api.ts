@@ -329,6 +329,8 @@ export type ArticleDetail = {
   related: VeilleArticle[]
   corroboration: { sources: Array<{ id: string; name: string }>; count: number; level: 'unique' | 'partiel' | 'large' }
   confidence: Confidence
+  /** « Ce que disent les médias » : synthèse rédigée par l'IA, si plusieurs médias rapportent le fait. */
+  storySummary?: { text: string; sources: number; lang: string; createdAt: string } | null
 }
 
 export type PublicSource = {
@@ -399,6 +401,9 @@ export type BlindSpots = {
 export type Rumour = {
   question: string
   count: number
+  /** Personnes distinctes (empreinte de conversation, jamais le numéro). */
+  people?: number
+  botCoverage?: string | null
   firstSeen: string
   lastSeen: string
   channels: Record<string, number>
@@ -420,4 +425,42 @@ export function getBlindSpots(days = 30): Promise<BlindSpots> {
 
 export function rssUrl(params: { province?: string; theme?: string; lang?: string } = {}): string {
   return `${getApiBase()}/api/v1/rss${qs(params)}`
+}
+
+/* ---------- Notes de veille (IA) et rumeurs vérifiées ---------- */
+
+export type NoteArticle = { id: number; title: string; source_id: string; link: string; published_at: string | null }
+
+export type VeilleNote = { scope: string; name: string; text: string; days: number; createdAt: string; articles: NoteArticle[] }
+
+export function getNotesIndex(): Promise<{ items: Array<{ scope: string; name: string; createdAt: string }> }> {
+  return apiGet('/api/v1/notes')
+}
+
+export function getNote(scope: string): Promise<{ note: VeilleNote | null; name?: string }> {
+  return apiGet(`/api/v1/notes/${encodeURIComponent(scope.toLowerCase())}`)
+}
+
+export type RumourCoverage = 'aucun_article' | 'peu_documente' | 'documente'
+
+export type PublishedRumour = {
+  id: number
+  question: string
+  note: string | null
+  coverage: RumourCoverage
+  askedBy: number
+  publishedAt: string
+  articles: NoteArticle[]
+}
+
+export function getPublishedRumours(): Promise<{ items: PublishedRumour[] }> {
+  return apiGet('/api/v1/rumours')
+}
+
+export function publishRumour(body: { question: string; note?: string; coverage: RumourCoverage; articleIds: number[]; askedBy: number }): Promise<{ id: number }> {
+  return apiPostJson('/api/v1/admin/rumours/publish', body, { admin: true })
+}
+
+export function unpublishRumour(id: number): Promise<void> {
+  return apiDelete(`/api/v1/admin/rumours/published/${id}`, { admin: true })
 }
