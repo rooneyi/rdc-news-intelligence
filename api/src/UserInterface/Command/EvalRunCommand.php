@@ -160,15 +160,15 @@ final class EvalRunCommand extends Command
     }
 
     /** @return list<array<string, string>> */
-    private static function read(string $path): array
+    public static function read(string $path, string $delimiter = ','): array
     {
         if (!is_file($path)) {
             return [];
         }
         $file = fopen($path, 'r');
-        $head = fgetcsv($file, null, ',', '"', '') ?: [];
+        $head = fgetcsv($file, null, $delimiter, '"', '') ?: [];
         $rows = [];
-        while (false !== ($line = fgetcsv($file, null, ',', '"', ''))) {
+        while (false !== ($line = fgetcsv($file, null, $delimiter, '"', ''))) {
             if (count($line) === count($head)) {
                 $rows[] = array_combine($head, array_map('strval', $line));
             }

@@ -88,6 +88,17 @@ final class ClaimMatcherTest extends TestCase
         self::assertFalse(ClaimMatcher::anchoredInTitle('Fayulu est mort', [], $fayulu), 'sans lieu, le titre ne suffit pas');
     }
 
+    public function testSameGraveEventIsRequired(): void
+    {
+        $lomboto = self::article('Mort de Manassé Lomboto : Fayulu réclame des poursuites', 'Martin Fayulu réclame une enquête.', 'fr');
+        self::assertNull(ClaimMatcher::reject('Fayulu est mort', 'fr', [], [], $lomboto, 0.72), 'les mots ne suffisent pas à l’écarter…');
+        $dialogue = self::article('Félix Tshisekedi annonce un dialogue national inclusif', 'Le président Tshisekedi appelle au dialogue.', 'fr');
+        self::assertSame('autre événement', ClaimMatcher::reject('Le président Tshisekedi a été arrêté cette nuit', 'fr', [], [], $dialogue, 0.76));
+        self::assertSame(['mort'], ClaimMatcher::events('Fayulu est décédé'));
+        self::assertSame(['arrestation'], ClaimMatcher::events('Kabila interpellé à Lubumbashi'));
+        self::assertSame([], ClaimMatcher::events('Les écoles rouvrent à Goma'));
+    }
+
     public function testNumbersIgnoreThousandSeparators(): void
     {
         self::assertSame(['2500', '2026'], ClaimMatcher::numbers('2 500 bancs en 2026 à 10:30'));

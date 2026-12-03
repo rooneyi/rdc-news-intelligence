@@ -28,6 +28,9 @@ final class CoverageReport implements ClaimCoverage
     /** Sans le modèle, en dessous de ce sens, on n'affirme pas qu'il s'agit du même fait. */
     public const SAME_FACT = 0.75;
 
+    /** Seuil effectif (modifiable seulement par la commande d'évaluation, pour comparer des réglages). */
+    public static float $sameFact = self::SAME_FACT;
+
     /** Au-delà, l'article le plus proche est jugé ancien : la rumeur recycle peut-être une vieille information. */
     public const OLD_AFTER_DAYS = 30;
 
@@ -120,7 +123,7 @@ final class CoverageReport implements ClaimCoverage
             }
             $weak = [] !== $matches;
         } else {
-            $weak = $matches[0]['similarity'] < self::SAME_FACT;
+            $weak = $matches[0]['similarity'] < self::$sameFact;
             foreach ($matches as $m) {
                 if (ClaimMatcher::anchoredInTitle($claim, $places, $m['article'])) {
                     $weak = false;

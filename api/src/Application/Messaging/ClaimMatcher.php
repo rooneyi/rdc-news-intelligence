@@ -27,6 +27,39 @@ final class ClaimMatcher
     /** Longueur du chapeau examiné, après le titre. */
     public const LEAD = 800;
 
+    /**
+     * Événements graves sur une personne : si le message en annonce un, l'article doit annoncer le même
+     * (« Fayulu est mort » n'est pas servi par « Fayulu réclame justice après la mort de … » sur un autre).
+     * Racines repliées (sans accents), cherchées au début des mots.
+     */
+    private const EVENTS = [
+        'mort' => ['mort', 'decede', 'deces', 'tue', 'tues', 'assassin', 'abattu', 'died', 'dead', 'killed', 'amefariki', 'kufa', 'ameuawa'],
+        'arrestation' => ['arret', 'arrestation', 'interpell', 'detenu', 'detention', 'incarcer', 'emprisonn', 'arrested', 'kamatwa', 'amekamatwa'],
+        'renvoi' => ['demission', 'demissionn', 'limog', 'revoqu', 'revocation', 'congedi', 'destitu', 'suspendu', 'suspension', 'resign', 'fired', 'sacked'],
+        'fuite' => ['fui', 'fuite', 'exil', 'fled', 'amekimbia'],
+        'sante' => ['hospitalis', 'malade', 'maladie', 'hospital', 'mgonjwa'],
+        'candidature' => ['candidat', 'candidature'],
+    ];
+
+    /** @return list<string> classes d'événements graves présentes dans un texte */
+    public static function events(string $text): array
+    {
+        $words = preg_split('/[^a-z0-9]+/', RdcCatalog::fold($text)) ?: [];
+        $found = [];
+        foreach (self::EVENTS as $class => $stems) {
+            foreach ($words as $w) {
+                foreach ($stems as $stem) {
+                    if ('' !== $w && str_starts_with($w, $stem) && (mb_strlen($stem) >= 4 || $w === $stem || mb_strlen($w) <= mb_strlen($stem) + 2)) {
+                        $found[$class] = true;
+                        continue 3;
+                    }
+                }
+            }
+        }
+
+        return array_keys($found);
+    }
+
     /** Mots de question ou de rumeur, sans valeur pour dire de quoi parle le message. */
     private const NOISE = [
         'vrai', 'faux', 'verifier', 'verifie', 'confirme', 'confirmer', 'quelquun', 'rumeur', 'info', 'information',
@@ -50,43 +83,39 @@ final class ClaimMatcher
         $lead = $article->title()."\n".mb_substr($article->content(), 0, self::LEAD);
         $text = RdcCatalog::fold($lead);
 
-        // 1) Le même endroit : un fait à Goma ne répond pas à une rumeur sur Bunia.
-        if ([] !== $claimPlaces) {
-            $samePlace = false;
-            foreach ($claimPlaces as $p) {
-                if (str_contains($text, RdcCatalog::fold($p))) {
-                    $samePlace = true;
-                    break;
+        // 1) Le même endroit : un fait à Goma ne répond pas à une rumeur sur Bunia. Chaque ville citée doit
+        //    se retrouver ; une province nommée (« Ebola en Ituri ») couvre les articles de cette province.
+        foreach ($claimPlaces as $p) {
+            if (str_contains($text, RdcCatalog::fold($p))) {
+                continue;
+            }
+            $province = null;
+            foreach (RdcCatalog::PROVINCES as $code => $prov) {
+                if (RdcCatalog::fold($p) === RdcCatalog::fold($prov['name'])) {
+                    $province = $code;
                 }
             }
-            // Une province nommée dans le message (« Ebola en Ituri ») couvre les articles de cette province ;
-            // une ville (« Bunia ») doit être citée telle quelle.
-            $namedProvinces = [];
-            foreach ($claimPlaces as $p) {
-                foreach (RdcCatalog::PROVINCES as $code => $prov) {
-                    if (RdcCatalog::fold($p) === RdcCatalog::fold($prov['name'])) {
-                        $namedProvinces[] = $code;
-                    }
-                }
-            }
-            $sameProvince = [] !== array_intersect($namedProvinces, $article->provinces());
-            if (!$samePlace && !$sameProvince) {
+            if (null === $province || !in_array($province, $article->provinces(), true)) {
                 return 'autre lieu';
             }
         }
 
-        // 2) Les mêmes chiffres : « 500 dollars » doit se retrouver dans l'article.
-        if ($similarity < 0.85) {
-            $digits = static fn (string $s): string => (string) preg_replace('/(?<=\d)[\s.\x{00A0}\x{202F}](?=\d{3}\b)/u', '', $s);
-            $articleText = $digits($article->title()."\n".mb_substr($article->content(), 0, 6000));
-            foreach (self::numbers($claim) as $n) {
-                if (!preg_match('/(?<!\d)'.$n.'(?!\d)/', $articleText)) {
-                    return 'chiffre absent ('.$n.')';
-                }
+        // 2) Les mêmes chiffres : « 500 dollars » doit se retrouver dans l'article, même quand le reste est identique.
+        $digits = static fn (string $s): string => (string) preg_replace('/(?<=\d)[\s.\x{00A0}\x{202F}](?=\d{3}\b)/u', '', $s);
+        $articleText = $digits($article->title()."\n".mb_substr($article->content(), 0, 6000));
+        foreach (self::numbers($claim) as $n) {
+            if (!preg_match('/(?<!\d)'.$n.'(?!\d)/', $articleText)) {
+                return 'chiffre absent ('.$n.')';
             }
         }
 
-        // 3) Au moins un mot de fond commun (hors lieux et mots de question), quand les langues sont les mêmes.
+        // 3) Le même événement grave : mort, arrestation, renvoi, fuite, hospitalisation, candidature.
+        $claimEvents = self::events($claim);
+        if ([] !== $claimEvents && [] === array_intersect($claimEvents, self::events($lead))) {
+            return 'autre événement';
+        }
+
+        // 4) Au moins un mot de fond commun (hors lieux et mots de question), quand les langues sont les mêmes.
         unset($claimProvinces);
         $sameLang = null === $claimLang || null === $article->lang() || $claimLang === $article->lang();
         if (!$sameLang) {
