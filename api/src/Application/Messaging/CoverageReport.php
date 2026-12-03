@@ -91,9 +91,9 @@ final class CoverageReport implements ClaimCoverage
                 }
                 continue;
             }
-            $candidates[] = ['article' => $article, 'similarity' => $sim, 'words' => $wordsWhy];
-            if (count($candidates) >= 8) {
-                break;
+            // On parcourt les 40 voisins (une vérification peut être plus loin), mais 8 candidats suffisent.
+            if (count($candidates) < 8) {
+                $candidates[] = ['article' => $article, 'similarity' => $sim, 'words' => $wordsWhy];
             }
         }
 

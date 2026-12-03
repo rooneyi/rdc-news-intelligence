@@ -20,8 +20,9 @@ final class Phrases
         ],
         'nothing_title' => ['fr' => 'Aucun média suivi n’en parle', 'en' => 'None of the media we follow reports this', 'sw' => 'Hakuna chombo cha habari tunachofuatilia kinachoripoti hili'],
         'nothing_count' => ['fr' => '(%d médias vérifiés)', 'en' => '(%d media checked)', 'sw' => '(vyombo %d vimekaguliwa)'],
-        'short_confirme' => ['fr' => 'Confirmé par plusieurs médias fiables', 'en' => 'Confirmed by several reliable media', 'sw' => 'Imethibitishwa na vyombo kadhaa vya kuaminika'],
-        'short_recoupe' => ['fr' => 'Rapporté par plusieurs médias', 'en' => 'Reported by several media', 'sw' => 'Imeripotiwa na vyombo kadhaa'],
+        // « Confirmé » se lisait comme « c'est vrai » alors que les articles peuvent démentir : on dit qui en parle.
+        'short_confirme' => ['fr' => 'Plusieurs médias fiables en parlent', 'en' => 'Several reliable media cover this', 'sw' => 'Vyombo kadhaa vya kuaminika vinaripoti hili'],
+        'short_recoupe' => ['fr' => 'Plusieurs médias en parlent', 'en' => 'Several media cover this', 'sw' => 'Vyombo kadhaa vinaripoti hili'],
         'short_source_unique' => ['fr' => 'Un seul média en parle', 'en' => 'Only one outlet reports it', 'sw' => 'Chombo kimoja tu kinaripoti'],
         'short_a_verifier' => ['fr' => 'À vérifier : un seul média, peu fiable', 'en' => 'To be checked: one outlet, low reliability', 'sw' => 'Ihakikishwe: chombo kimoja, uaminifu mdogo'],
         'short_proche' => ['fr' => 'Sujet proche, fait exact non confirmé', 'en' => 'Related topic, exact fact not confirmed', 'sw' => 'Mada inayohusiana, tukio halisi halijathibitishwa'],
@@ -40,7 +41,7 @@ final class Phrases
         'yesterday' => ['fr' => 'hier', 'en' => 'yesterday', 'sw' => 'jana'],
         'days_ago' => ['fr' => 'il y a %d jours', 'en' => '%d days ago', 'sw' => 'siku %d zilizopita'],
         'in_brief' => ['fr' => 'En bref (résumé IA des articles)', 'en' => 'In short (AI summary of the articles)', 'sw' => 'Kwa ufupi (muhtasari wa AI wa makala, kwa Kifaransa)'],
-        'read' => ['fr' => 'À lire', 'en' => 'Read', 'sw' => 'Soma'],
+        'read' => ['fr' => 'À lire (ils peuvent confirmer ou démentir)', 'en' => 'Read (they may confirm or deny it)', 'sw' => 'Soma (zinaweza kuthibitisha au kukanusha)'],
         'details' => ['fr' => 'Tous les médias et le fil :', 'en' => 'All media and the timeline:', 'sw' => 'Vyombo vyote na mfululizo:'],
         'footer' => ['fr' => 'Nous disons qui en parle, pas si c’est vrai.', 'en' => 'We say who reports it, not whether it is true.', 'sw' => 'Tunasema nani anaripoti, si kama ni kweli.'],
         'nothing_advice' => [
