@@ -279,7 +279,9 @@ final class CrawlRunner
             }
             $article['title'] = ArticleBody::cleanTitle($article['title'], (string) $article['link']);
             $article['content'] = ArticleBody::cleanText($article['content']);
-            if (null !== ($reason = ArticleQuality::reject($article['title'], $article['content'], $article['link']))) {
+            $reason = ArticleQuality::reject($article['title'], $article['content'], $article['link'])
+                ?? ArticleQuality::rejectForSource($source->kind(), $article['title'], $article['content']);
+            if (null !== $reason) {
                 $rejected[$reason] = ($rejected[$reason] ?? 0) + 1;
                 ++$skipped;
                 ++$k;

@@ -22,7 +22,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'app:articles:cleanup', description: 'Supprime les non-articles, doublons et pages trop anciennes (aperçu sans --apply)')]
 final class ArticlesCleanupCommand extends Command
 {
-    public function __construct(private readonly Connection $db)
+    public function __construct(private readonly Connection $db, private readonly \App\Domain\Source\SourceRepository $sources)
     {
         parent::__construct();
     }
@@ -40,6 +40,10 @@ final class ArticlesCleanupCommand extends Command
         $maxAge = max(0, (int) $input->getOption('max-age-days'));
         $oldest = $maxAge > 0 ? (new \DateTimeImmutable())->modify("-$maxAge days") : null;
 
+        $kinds = [];
+        foreach ($this->sources->all() as $s) {
+            $kinds[$s->id()] = $s->kind();
+        }
         $rows = $this->db->fetchAllAssociative('SELECT id, source_id, title, content, link, published_at FROM articles ORDER BY id');
         $delete = [];
         $reasons = [];
@@ -47,7 +51,8 @@ final class ArticlesCleanupCommand extends Command
         $seenTitle = [];
         foreach ($rows as $r) {
             $id = (int) $r['id'];
-            $reason = ArticleQuality::reject((string) $r['title'], (string) $r['content'], $r['link']);
+            $reason = ArticleQuality::reject((string) $r['title'], (string) $r['content'], $r['link'])
+                ?? ArticleQuality::rejectForSource($kinds[(string) $r['source_id']] ?? 'media', (string) $r['title'], (string) $r['content']);
             if (null === $reason && null !== $r['link']) {
                 $key = $r['source_id'].'|'.CanonicalUrl::normalize((string) $r['link']);
                 $reason = isset($seenLink[$key]) ? 'doublon_lien' : null;

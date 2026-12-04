@@ -46,4 +46,16 @@ final class ArticleQualityTest extends TestCase
         self::assertNull(FeedReader::normalizeDate('2099-01-01T00:00:00Z'));
         self::assertSame('2026-11-17T07:30:00+00:00', FeedReader::normalizeDate('2026-11-17T08:30:00+01:00'));
     }
+
+    public function testGeneralistSourcesKeepOnlyRdcNews(): void
+    {
+        self::assertSame('hors_rdc', ArticleQuality::rejectForSource('international', 'Australia swelters through hot night as heatwave persists', 'Temperatures stayed above 30C in Sydney.'));
+        self::assertSame('hors_rdc', ArticleQuality::rejectForSource('international', 'После атаки у посольства ФРГ', 'Германия ускорила поставку.'));
+        self::assertNull(ArticleQuality::rejectForSource('international', 'Ebola outbreak spreads in eastern DR Congo', 'Cases rose in Ituri.'));
+        self::assertNull(ArticleQuality::rejectForSource('international', 'Wakimbizi wa Goma warejea makwao', 'Hali ya usalama imeimarika.'));
+        self::assertNull(ArticleQuality::rejectForSource('international', 'Sénégal : deuil à Bargny', 'Le président Tshisekedi a présenté ses condoléances.'));
+        self::assertNull(ArticleQuality::rejectForSource('media', 'Football : victoire à Dakar', 'Match amical.'), 'les médias congolais ne sont pas filtrés');
+        self::assertFalse(ArticleQuality::aboutRdc('Benin elections', 'Cotonou votes.'));
+    }
+
 }
