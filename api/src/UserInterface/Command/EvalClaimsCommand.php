@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\UserInterface\Command;
 
 use App\Application\Messaging\CoverageReport;
+use App\Application\Messaging\Verdict;
 use App\Application\Veille\StoryMatcher;
 use App\Domain\Article\ArticleRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -55,6 +56,8 @@ final class EvalClaimsCommand extends Command
             CoverageReport::$sameFact = (float) $input->getOption('same-fact');
         }
         $by = [];
+        $verdicts = [];
+        $names = $this->coverage->sourceNames();
         $errors = [['claim', 'kind', 'attendu', 'réponse', 'articles cités']];
         $tp = $fp = $pos = 0;
         $times = [];
@@ -94,6 +97,8 @@ final class EvalClaimsCommand extends Command
                     ++$fp;
                 }
             }
+            $vk = Verdict::decide($report, $names)['key'];
+            $verdicts[$kind][$vk] = ($verdicts[$kind][$vk] ?? 0) + 1;
             $by[$kind][$outcome] = ($by[$kind][$outcome] ?? 0) + 1;
             $by[$kind]['total'] = ($by[$kind]['total'] ?? 0) + 1;
             if (!$right) {
@@ -119,6 +124,15 @@ final class EvalClaimsCommand extends Command
             unset($counts['total']);
             arsort($counts);
             $md[] = sprintf('| %s | %d | %s |', $kind, $total, implode(', ', array_map(static fn ($k, $v) => "$k : $v", array_keys($counts), $counts)));
+        }
+        $md[] = '';
+        $md[] = '## Verdict affiché';
+        $md[] = '';
+        $md[] = '| Type | Verdicts |';
+        $md[] = '|---|---|';
+        foreach ($verdicts as $kind => $counts) {
+            arsort($counts);
+            $md[] = sprintf('| %s | %s |', $kind, implode(', ', array_map(static fn ($k, $v) => "$k : $v", array_keys($counts), $counts)));
         }
         $md[] = '';
         $md[] = 'pos : fait réel reformulé ; neg_place : lieu changé ; neg_number : chiffre changé ; neg_invented : rumeur inventée.';

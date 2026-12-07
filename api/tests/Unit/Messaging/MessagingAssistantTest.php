@@ -104,7 +104,7 @@ final class MessagingAssistantTest extends TestCase
         self::assertSame(['Les écoles de Goma ferment demain sur ordre du gouverneur'], $this->coverage->claims);
         self::assertCount(1, $this->sent);
         self::assertSame('m1', $this->sent[0]['body']['quoted'] ?? null, 'la réponse cite la rumeur');
-        self::assertStringContainsString('pas si c’est vrai', $this->sent[0]['body']['body']);
+        self::assertStringContainsString('pas une décision officielle', $this->sent[0]['body']['body']);
         self::assertStringContainsString('Radio Okapi', $this->sent[0]['body']['body']);
     }
 
@@ -192,7 +192,7 @@ final class MessagingAssistantTest extends TestCase
     {
         $this->assistant()->handle(new InboundMessage('243999@s.whatsapp.net', '22', 'text', 'Les écoles de Goma ferment demain'));
         $body = $this->sent[0]['body']['body'];
-        self::assertMatchesRegularExpression('/^[🟢🔵🟡🟠] \*/u', $body, 'le niveau d’abord, en gras');
+        self::assertMatchesRegularExpression('/^[❌✅🧾🟡⏳⛔] \*/u', $body, 'le verdict d’abord, en gras');
         self::assertLessThan(900, mb_strlen($body));
     }
 
@@ -201,7 +201,7 @@ final class MessagingAssistantTest extends TestCase
         $this->assistant()->handle(new InboundMessage('42', '30', 'text', 'Ni kweli shule za Goma zimefungwa ?', channel: 'telegram'));
         $text = $this->sent[0]['body']['text'];
         self::assertStringContainsString('Soma', $text);
-        self::assertStringContainsString('si kama ni kweli', $text);
+        self::assertStringContainsString('si uamuzi rasmi', $text);
     }
 
     public function testFeedbackAfterAnAnswerIsRecorded(): void

@@ -18,7 +18,7 @@ use App\Domain\Source\SourceRepository;
  * Réponse rapide à « est-ce vrai ? » : quels médias suivis rapportent cette information, à quelle date,
  * et quel est leur niveau de recoupement. Sans modèle de langage (quelques dizaines de millisecondes) :
  * la recherche par le sens trouve les articles proches, le regroupement « même fait » compte les médias,
- * l'indice de confiance décrit la couverture. Aucun verdict vrai/faux.
+ * l'indice de confiance décrit la couverture. Le verdict affiché en tête (Verdict) en découle, sans modèle.
  */
 final class CoverageReport implements ClaimCoverage
 {
@@ -168,13 +168,11 @@ final class CoverageReport implements ClaimCoverage
             'weak' => $weak];
     }
 
-    /** Pastille de couleur par niveau : lisible d'un coup d'œil, avant tout texte. */
-    private const DOT = ['confirme' => '🟢', 'recoupe' => '🔵', 'source_unique' => '🟡', 'a_verifier' => '🟠', 'proche' => '🟠'];
-
     /**
-     * Réponse courte et lisible sur un téléphone : le niveau d'abord, puis qui en parle, la date, deux liens.
+     * Réponse courte et lisible sur un téléphone : le verdict d'abord (une ligne, une icône), la raison,
+     * quoi faire, puis la date, le résumé et deux liens pour vérifier soi-même.
      *
-     * @param array{matches: list<array{article: Article, similarity: float}>, confidence: ?array<string, mixed>, searched: bool, sourcesTracked: int, storySummary?: ?string} $report
+     * @param array<string, mixed>  $report
      * @param array<string, string> $sourceNames
      * @param bool   $bold    gras WhatsApp (*texte*) ; Telegram reçoit du texte brut
      * @param string $siteUrl adresse du site, pour le lien « tous les détails »
@@ -186,73 +184,78 @@ final class CoverageReport implements ClaimCoverage
         if (!$report['searched']) {
             return Phrases::t($lang, 'down');
         }
-        // Une vérification déjà publiée par un fact-checker passe avant tout le reste.
-        $head = [];
+
+        $v = Verdict::decide($report, $sourceNames, $now);
+        $key = $v['key'];
+        $c = $report['confidence'] ?? [];
+        $names = array_map(static fn (array $s): string => (string) $s['name'], is_array($c['sources'] ?? null) ? $c['sources'] : []);
+        $list = implode(' · ', array_slice($names, 0, 4)).(count($names) > 4 ? ' +'.(count($names) - 4) : '');
+        $matches = $report['matches'] ?? [];
+        $weak = true === ($report['weak'] ?? false);
+
+        $lines = [Verdict::ICON[$key].' '.$b(Phrases::t($lang, 'v_'.$key))];
+        $lines[] = match ($key) {
+            Verdict::FAUX, Verdict::VRAI, Verdict::VERIFIE, Verdict::DEMENTI => Phrases::t($lang, 'why_'.$key, $v['by'] ?? ''),
+            Verdict::PROBABLE => Phrases::t($lang, 'why_probable', count($names)).' : '.$list,
+            Verdict::A_CONFIRMER => match (true) {
+                1 === count($names) => Phrases::t($lang, 'why_single_strong', $list),
+                ($v['strong'] ?? 0) >= 1 => Phrases::t($lang, 'why_a_confirmer_one', count($names)).' : '.$list,
+                default => Phrases::t($lang, 'why_a_confirmer', count($names)).' : '.$list,
+            },
+            Verdict::ANCIEN => Phrases::t($lang, 'why_ancien', ($v['date'] ?? $now)->format('d/m/Y'), count($names)),
+            default => match (true) {
+                [] === $matches => Phrases::t($lang, 'why_nothing', $report['sourcesTracked']),
+                $weak => Phrases::t($lang, 'proche_hint'),
+                default => Phrases::t($lang, 'why_single', $names[0] ?? ($sourceNames[(string) $matches[0]['article']->sourceId()] ?? (string) $matches[0]['article']->sourceId())),
+            },
+        };
+        $lines[] = '👉 '.$b(Phrases::t($lang, 'do_'.$key));
+        if (Verdict::NON_CONFIRME === $key && [] === $matches) {
+            $lines[] = Phrases::t($lang, 'not_proof');
+        }
+
+        // La vérification du fact-checker, à lire en premier.
         foreach ($report['factchecks'] ?? [] as $f) {
             $a = $f['article'];
-            $head[] = '🧾 '.$b(Phrases::t($lang, 'factcheck', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId())).' ('.$a->publishedAtDate()->format('d/m/Y').')';
-            $head[] = '« '.mb_strimwidth($a->title(), 0, 160, '…').' »';
-            $head[] = (string) $a->link();
-            $head[] = '';
-        }
-        $prefix = [] === $head ? '' : implode("\n", $head)."\n";
-        if ([] === $report['matches']) {
-            return $prefix.implode("\n", [
-                '⚪ '.$b(Phrases::t($lang, [] === $head ? 'nothing_title' : 'nothing_other')),
-                Phrases::t($lang, 'nothing_count', $report['sourcesTracked']),
-                '',
-                Phrases::t($lang, [] === $head ? 'nothing_advice' : 'nothing_advice_checked'),
-            ]);
-        }
-
-        $c = $report['confidence'] ?? [];
-        $level = (string) ($c['level'] ?? 'source_unique');
-        if (true === ($report['weak'] ?? false)) {
-            $level = 'proche';
-        }
-        $names = array_map(static fn (array $s): string => (string) $s['name'], is_array($c['sources'] ?? null) ? $c['sources'] : []);
-        $title = isset(self::DOT[$level]) ? Phrases::t($lang, 'short_'.$level) : (string) ($c['label'] ?? Phrases::t($lang, 'short_source_unique'));
-        $lines = [(self::DOT[$level] ?? '🟡').' '.$b($title)];
-        if ('proche' === $level) {
-            $lines[] = Phrases::t($lang, 'proche_hint');
-        } elseif (count($names) > 1) {
-            $shown = array_slice($names, 0, 4);
-            $lines[] = Phrases::t($lang, 'media_count', count($names)).' : '.implode(' · ', $shown).(count($names) > 4 ? ' +'.(count($names) - 4) : '');
-        } elseif (1 === count($names)) {
-            $lines[] = Phrases::t($lang, 'media_one', $names[0]);
-        }
-
-        $dates = array_map(static fn (array $m): \DateTimeImmutable => $m['article']->publishedAtDate(), $report['matches']);
-        $latest = max($dates);
-        $lines[] = '📅 '.Phrases::t($lang, 'latest', self::ago($latest, $now, $lang));
-        $top = $report['matches'][0]['article'];
-        $age = (int) $top->publishedAtDate()->diff($now)->format('%a');
-        if ($age > self::OLD_AFTER_DAYS) {
-            $lines[] = '⚠️ '.Phrases::t($lang, 'old', $top->publishedAtDate()->format('d/m/Y'), $age);
-        }
-
-        $summary = trim((string) ($report['storySummary'] ?? ''));
-        if ('' !== $summary) {
             $lines[] = '';
-            $lines[] = '📝 '.$b(Phrases::t($lang, 'in_brief'));
-            $lines[] = mb_strlen($summary) > 700 ? rtrim(mb_substr($summary, 0, 700)).'…' : $summary;
-        }
-
-        $lines[] = '';
-        $lines[] = '🔗 '.$b(Phrases::t($lang, 'proche' === $level ? 'read_close' : 'read'));
-        foreach (array_slice($report['matches'], 0, 2) as $m) {
-            $a = $m['article'];
-            $lines[] = sprintf('• %s (%s) — %s', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId(), $a->publishedAtDate()->format('d/m'), mb_strimwidth($a->title(), 0, 80, '…'));
+            $lines[] = '🧾 '.$b(Phrases::t($lang, 'factcheck', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId())).' ('.$a->publishedAtDate()->format('d/m/Y').')';
+            $lines[] = '« '.mb_strimwidth($a->title(), 0, 160, '…').' »';
             $lines[] = (string) $a->link();
         }
-        if ('' !== $siteUrl && null !== $top->id()) {
+
+        if ([] !== $matches) {
             $lines[] = '';
-            $lines[] = '🌐 '.Phrases::t($lang, 'details').' '.rtrim($siteUrl, '/').'/articles/'.$top->id();
+            $latest = max(array_map(static fn (array $m): \DateTimeImmutable => $m['article']->publishedAtDate(), $matches));
+            $lines[] = '📅 '.Phrases::t($lang, 'latest', self::ago($latest, $now, $lang));
+            $top = $matches[0]['article'];
+            $age = (int) $top->publishedAtDate()->diff($now)->format('%a');
+            if ($age > self::OLD_AFTER_DAYS && Verdict::ANCIEN !== $key) {
+                $lines[] = '⚠️ '.Phrases::t($lang, 'old', $top->publishedAtDate()->format('d/m/Y'), $age);
+            }
+
+            $summary = trim((string) ($report['storySummary'] ?? ''));
+            if ('' !== $summary && !$weak) {
+                $lines[] = '';
+                $lines[] = '📝 '.$b(Phrases::t($lang, 'in_brief'));
+                $lines[] = mb_strlen($summary) > 700 ? rtrim(mb_substr($summary, 0, 700)).'…' : $summary;
+            }
+
+            $lines[] = '';
+            $lines[] = '🔗 '.$b(Phrases::t($lang, $weak ? 'read_close' : 'read'));
+            foreach (array_slice($matches, 0, 2) as $m) {
+                $a = $m['article'];
+                $lines[] = sprintf('• %s (%s) — %s', $sourceNames[(string) $a->sourceId()] ?? (string) $a->sourceId(), $a->publishedAtDate()->format('d/m'), mb_strimwidth($a->title(), 0, 80, '…'));
+                $lines[] = (string) $a->link();
+            }
+            if ('' !== $siteUrl && null !== $top->id()) {
+                $lines[] = '';
+                $lines[] = '🌐 '.Phrases::t($lang, 'details').' '.rtrim($siteUrl, '/').'/articles/'.$top->id();
+            }
         }
         $lines[] = '';
         $lines[] = 'ℹ️ '.Phrases::t($lang, 'footer');
 
-        return $prefix.implode("\n", $lines);
+        return implode("\n", $lines);
     }
 
     /** « aujourd'hui », « hier », « il y a 3 jours », sinon la date. */
